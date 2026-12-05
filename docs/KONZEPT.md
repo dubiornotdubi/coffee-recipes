@@ -61,12 +61,14 @@ Die Werte sind Startpunkte aus Fachquellen. Kalibriert wird im Alltag, jeweils e
 |---|---|---|---|---|
 | Espresso | single (11.5 g) | 60–90 ml | – | Yield ital. 23 g / austr. 15 g |
 | Doppio | doppel (17 g) | 80–120 ml | – | Yield ital. 34 g / austr. 22 g |
-| Cortado | doppel | 90–120 ml | 1.05 | Milch ca. 1:1 zum Espresso, kaum Schaum |
+| Cortado | doppel | 75–90 ml | 1.05 | Milch ca. 1:1 zum Espresso, kaum Schaum. Bei 80 ml: ca. 38 ml Milch in der Tasse auf 34 g (ital.) |
 | Flat White | doppel | 150–180 ml | 1.1 | dünne Mikroschaumschicht (ca. 5 mm) |
 | Cappuccino | doppel | 150–180 ml | 1.35 | Schaum mind. ca. 1 cm |
 | Americano | doppel | 200–250 ml | – | Wasser = Nutzvolumen − Yield, ergibt ca. 1:3 bis 1:5 |
 
 Stil-Ratios: Italienisch 1:2.0, Australisch 1:1.3.
+
+Cortado (entschieden 2026-12-05): kleineres Glas statt eigener Füllgrad. Mit 90–120 ml hätte die Formel ca. 1:2.4 Milch ergeben.
 
 Die Quellen widersprechen sich in diesen Punkten:
 - **"Italienisch":** Der traditionelle italienische Espresso (INEI: 7 g, 25 ml) liegt eher bei ca. 1:3. 1:2 ist der heutige Specialty-Standard. Der Name ist also ein Label und keine Herkunftsangabe.
