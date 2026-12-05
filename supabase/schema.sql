@@ -27,7 +27,7 @@ create table einstellungen (
   id int primary key default 1 check (id = 1),
   fuellgrad numeric(3,2) not null default 0.9 check (fuellgrad > 0 and fuellgrad <= 1),
   milch_rest_ml int not null default 15 check (milch_rest_ml >= 0),
-  mahlgrad_schritt numeric(3,1) not null default 0.5 check (mahlgrad_schritt > 0),
+  mahlgrad_schritt numeric(3,2) not null default 0.25 check (mahlgrad_schritt > 0),
   dosis_single_g numeric(4,1) not null default 11.5 check (dosis_single_g > 0),
   dosis_doppel_g numeric(4,1) not null default 17 check (dosis_doppel_g > 0)
 );
@@ -43,7 +43,7 @@ create table bohne (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   foto_pfad text not null,
-  ristretto_offset numeric(3,1) not null default 1.0,
+  ristretto_offset numeric(4,2) not null default 1.0,
   roester text, herkunft text, prozess text, roestgrad text, notizen text, shop_link text,
   erstellt_am timestamptz not null default now()
 );
@@ -56,7 +56,7 @@ create table packung (
   kaufdatum date default current_date,
   preis_chf numeric(6,2),
   gewicht_g int,
-  mahlgrad numeric(4,1) not null,
+  mahlgrad numeric(5,2) not null,
   mahlgrad_datum date not null default current_date,
   aktiv boolean not null default true,
   check ((datum is null) = (datum_typ = 'unbekannt'))
@@ -96,7 +96,7 @@ create table bezug (
   rezept_id uuid not null references rezept(id) on delete restrict,
   stil_id uuid not null references stil(id) on delete restrict,
   tasse_id uuid references tasse(id) on delete set null,
-  mahlgrad_verwendet numeric(4,1) not null
+  mahlgrad_verwendet numeric(5,2) not null
 );
 
 -- ---------- Nachkauf atomar (alte Packung schliessen, neue mit Mahlgrad anlegen) ----------

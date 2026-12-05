@@ -37,7 +37,7 @@ Das Rezept schränkt die Tassenauswahl ein (Zuordnung Rezept → Tassen, eine da
 - Offset in Skalenzahlen, Default 1 (Erfahrung: 1, max. 2 feiner).
 
 ### Mahlgrad-Pflege
-- Format: Dezimalzahl mit 1 Nachkommastelle. +/- auf dem Ergebnis-Screen in Schritten von 0.5.
+- Format: Dezimalzahl mit bis zu 2 Nachkommastellen (z. B. 12.75). +/- auf dem Ergebnis-Screen in Schritten von 0.25 (in den Einstellungen änderbar). Viertelschritte sind an der DF54 schwer abzulesen, machen laut Erfahrung aber einen Unterschied.
 - Gespeichert wird immer der **Basis-Mahlgrad** (Italienisch) an der Packung, mit Datum ("letzter funktionierender Wert").
 - "Gemacht" bei **Italienisch**: angezeigter Wert wird neuer Basis-Mahlgrad der Packung.
 - "Gemacht" bei **Australisch**: Basis bleibt, der Offset der Bohne wird neu berechnet: `Offset = Basis − verwendeter Wert`.
@@ -102,17 +102,17 @@ Quellen: [La Marzocco – Brew Ratios](https://home.lamarzoccousa.com/brew-ratio
 
 (* = Pflicht, PK `id` überall uuid)
 
-- `einstellungen` (genau 1 Zeile): fuellgrad* (default 0.9), milch_rest_ml* (default 15), mahlgrad_schritt* (default 0.5), dosis_single_g* (default 11.5), dosis_doppel_g* (default 17)
+- `einstellungen` (genau 1 Zeile): fuellgrad* (default 0.9), milch_rest_ml* (default 15), mahlgrad_schritt* (default 0.25), dosis_single_g* (default 11.5), dosis_doppel_g* (default 17)
 - `stil`: id, name* (Italienisch | Australisch), yield_ratio*, offset_aktiv* (bool)
-- `bohne`: id, name*, foto_pfad*, ristretto_offset* (numeric 1 Dez., default 1.0), roester, herkunft, prozess, roestgrad, notizen, shop_link, erstellt_am
-- `packung`: id, bohne_id*, datum_typ* (roestdatum | mhd | unbekannt), datum, kaufdatum, preis_chf, gewicht_g, mahlgrad* (numeric 1 Dez., Basis), mahlgrad_datum*, aktiv* (bool)
+- `bohne`: id, name*, foto_pfad*, ristretto_offset* (numeric 2 Dez., default 1.0), roester, herkunft, prozess, roestgrad, notizen, shop_link, erstellt_am
+- `packung`: id, bohne_id*, datum_typ* (roestdatum | mhd | unbekannt), datum, kaufdatum, preis_chf, gewicht_g, mahlgrad* (numeric 2 Dez., Basis), mahlgrad_datum*, aktiv* (bool)
   - Constraint: höchstens 1 aktive Packung pro Bohne (partieller Unique-Index auf bohne_id WHERE aktiv)
   - Constraint: datum ist NULL genau dann, wenn datum_typ = unbekannt
 - `tasse`: id, name, foto_pfad*, volumen_ml* (bis Rand)
 - `rezept`: id, name*, typ* (pur | milch | wasser), sieb* (single | doppel), schaumfaktor, schaum_anweisung, sortierung
   - Constraint: schaumfaktor Pflicht genau dann, wenn typ = milch
 - `rezept_tasse`: rezept_id*, tasse_id*, standard* (bool); PK (rezept_id, tasse_id); höchstens 1 Standard pro Rezept
-- `bezug` (Log): id, zeitpunkt*, packung_id*, rezept_id*, stil_id*, tasse_id, mahlgrad_verwendet*
+- `bezug` (Log): id, zeitpunkt*, packung_id*, rezept_id*, stil_id*, tasse_id, mahlgrad_verwendet* (numeric 2 Dez.)
 
 Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload clientseitig verkleinert.
 
