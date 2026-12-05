@@ -1,9 +1,10 @@
 -- Kaffee-Rechner: Supabase-Schema (Entwurf v0, 2026-12-05)
--- Noch NICHT ausgefuehrt. Ausfuehren im Supabase SQL Editor, sobald das Projekt existiert.
+-- Einmal komplett im Supabase SQL Editor ausfuehren (Anleitung: SUPABASE.md).
 -- Keine Geheimnisse in dieser Datei: das Token steht nur als SHA-256-Hash in der DB
 -- und wird separat gesetzt (siehe ganz unten).
 
-create extension if not exists pgcrypto;
+-- Supabase installiert pgcrypto im Schema "extensions"; deshalb unten extensions.digest.
+create extension if not exists pgcrypto with schema extensions;
 
 -- ---------- Zugriff ohne Login ----------
 -- Der Client schickt das Token aus der NFC-URL bei jeder Anfrage im Header "x-kaffee-token".
@@ -17,7 +18,7 @@ create or replace function public.zugang_ok() returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from app_zugang
-    where token_hash = encode(digest(
+    where token_hash = encode(extensions.digest(
       coalesce(current_setting('request.headers', true)::json->>'x-kaffee-token', ''), 'sha256'), 'hex')
   );
 $$;
@@ -105,20 +106,6 @@ create table bezug (
 );
 create index bezug_packung_zeit on bezug (packung_id, zeitpunkt desc);
 
--- ---------- Nachkauf atomar (alte Packung schliessen, neue mit Mahlgrad anlegen) ----------
-create or replace function public.nachkauf(p_bohne uuid, p_datum_typ text, p_datum date, p_preis numeric, p_gewicht int)
-returns packung language plpgsql security invoker as $$
-declare alt packung; neu packung;
-begin
-  select * into alt from packung where bohne_id = p_bohne order by aktiv desc, kaufdatum desc nulls last limit 1;
-  update packung set aktiv = false where bohne_id = p_bohne and aktiv;
-  insert into packung (bohne_id, datum_typ, datum, preis_chf, gewicht_g, mahlgrad, mahlgrad_datum)
-  values (p_bohne, p_datum_typ, case when p_datum_typ = 'unbekannt' then null else p_datum end,
-          p_preis, coalesce(p_gewicht, alt.gewicht_g), coalesce(alt.mahlgrad, 12), coalesce(alt.mahlgrad_datum, current_date))
-  returning * into neu;
-  return neu;
-end $$;
-
 -- ---------- Row Level Security: alles nur mit gueltigem Token ----------
 alter table app_zugang enable row level security;   -- keine Policy: fuer anon unsichtbar
 do $$ declare t text; begin
@@ -128,22 +115,29 @@ do $$ declare t text; begin
   end loop;
 end $$;
 
+-- Rechte fuer die Data API explizit setzen (neuere Projekte geben neue Tabellen nicht mehr automatisch frei).
+grant usage on schema public to anon;
+grant select, insert, update, delete on einstellungen, stil, bohne, packung, tasse, rezept, rezept_tasse, bezug to anon;
+revoke all on app_zugang from anon, authenticated;
+grant execute on function public.zugang_ok() to anon;
+
+-- ---------- Fotos: privater Bucket, Zugriff nur mit Token ----------
+insert into storage.buckets (id, name, public) values ('fotos', 'fotos', false) on conflict (id) do nothing;
+create policy fotos_lesen on storage.objects for select to anon using (bucket_id = 'fotos' and public.zugang_ok());
+create policy fotos_hochladen on storage.objects for insert to anon with check (bucket_id = 'fotos' and public.zugang_ok());
+create policy fotos_aendern on storage.objects for update to anon using (bucket_id = 'fotos' and public.zugang_ok());
+create policy fotos_loeschen on storage.objects for delete to anon using (bucket_id = 'fotos' and public.zugang_ok());
+
 -- ---------- Startdaten ----------
 insert into einstellungen default values;
 insert into stil (name, yield_ratio, offset_aktiv) values ('Italienisch', 2.0, false), ('Australisch', 1.3, true);
 insert into rezept (name, typ, sieb, schaumfaktor, schaum_anweisung, sortierung) values
   ('Espresso','pur','single',null,null,1),
   ('Doppio','pur','doppel',null,null,2),
-  ('Cortado','milch','doppel',1.05,'Kaum Luft ziehen, nur erwaermen (ca. 60 °C).',3),
+  ('Cortado','milch','doppel',1.05,'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',3),
   ('Flat White','milch','doppel',1.10,'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',4),
-  ('Cappuccino','milch','doppel',1.35,'Laenger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',5),
+  ('Cappuccino','milch','doppel',1.35,'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',5),
   ('Americano','wasser','doppel',null,null,6);
 
--- ---------- Token setzen (einmalig, NICHT ins Repo committen) ----------
--- Im SQL Editor ausfuehren, <TOKEN> durch eine lange Zufallszeichenkette ersetzen:
---   insert into app_zugang (token_hash) values (encode(digest('<TOKEN>', 'sha256'), 'hex'));
--- NFC-URL dann: https://<user>.github.io/<repo>/#k=<TOKEN>
-
--- OFFEN (naechster Schritt, nicht geprueft):
--- * Fotos: privater Bucket "fotos". Ob Storage-Policies den Header x-kaffee-token sehen,
---   ist nicht verifiziert. Fallback: Upload/Signieren ueber eine kleine Edge Function.
+-- ---------- Token ----------
+-- Wird NICHT hier gesetzt, damit es nie ins Repo gelangt. Siehe SUPABASE.md, Schritt 2.

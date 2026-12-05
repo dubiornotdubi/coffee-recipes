@@ -129,7 +129,9 @@ Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload cli
 
 - Frontend: schlanke, mobil-optimierte Web-App / PWA, Hosting z. B. GitHub Pages oder Netlify
 - Speicher: **Supabase Free** (500 MB DB, 1 GB Storage; Pause nach 7 Tagen Inaktivität, Resume per Klick im Dashboard)
-- Zugriff: Token aus der NFC-URL, geprüft per RLS bzw. RPC. Das Token liegt nur als Hash in der DB.
+- Zugriff: Token aus der NFC-URL, vom Client bei jeder Anfrage im Header `x-kaffee-token` mitgeschickt und per RLS geprüft (Tabellen und Storage). Das Token liegt nur als SHA-256-Hash in der DB.
+- Schlüssel: Publishable Key (`sb_publishable_...`, löst den Anon-Key ab) im Code; kein Secret Key nötig.
+- Fotos: privater Bucket `fotos`, signierte URLs (7 Tage, im Browser zwischengespeichert).
 - Plan B bei Limits: PocketBase auf eigenem Raspberry Pi im WLAN
 - Verworfen: Firebase (Storage braucht Blaze-Plan), Google Sheet (Fotos umständlich)
 

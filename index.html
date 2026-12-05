@@ -87,8 +87,16 @@ td select{min-width:104px}table{width:100%;border-collapse:collapse;font-size:14
 <nav id="nav">
 <button data-v="bruehen">Brühen</button><button data-v="bohnen">Bohnen</button><button data-v="tassen">Tassen</button><button data-v="mehr">Mehr</button>
 </nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script>
 {
+/* ============ Konfiguration (öffentlich, keine Geheimnisse) ============
+   Der Publishable Key ist zum Veröffentlichen gedacht. Zugriff auf Daten nur mit Token (#k=... in der NFC-URL). */
+const CFG={url:'https://hwutikdjfgjecklkkzcr.supabase.co',key:'sb_publishable_TWw_THWZ6VeAO7DIAHY9rw_YyDBoVn1',bucket:'fotos'};
+const TOKEN_KEY='kaffee-token';
+let TOKEN=null;
+try{const m=location.hash.match(/[#&]k=([A-Za-z0-9_-]{16,})/);if(m){localStorage.setItem(TOKEN_KEY,m[1]);history.replaceState(null,'',location.pathname+location.search);}TOKEN=localStorage.getItem(TOKEN_KEY);}catch(e){}
+const REMOTE=!!(TOKEN&&CFG.url&&window.supabase);
 /* ============ Hilfen ============ */
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -146,6 +154,51 @@ const DB={
   async setRezeptTassen(tasse_id,links){S.rezept_tasse=S.rezept_tasse.filter(l=>l.tasse_id!==tasse_id).concat(links);await DB.save()},
   async setSettings(p){Object.assign(S.einstellungen,p);await DB.save()}
 };
+
+/* ============ Datenschicht Supabase (gleiche Methoden) ============ */
+const TABLES=['einstellungen','stil','bohne','packung','tasse','rezept','rezept_tasse','bezug'];
+const FOTO={};const FOTO_KEY='kaffee-fotos';
+const fotoUrl=p=>!p?'':p.startsWith('data:')?p:(FOTO[p]||'');
+let sb=null;
+const chk=r=>{if(r.error)throw new Error(r.error.message||'Supabase-Fehler');return r.data};
+function dataUrlBlob(d){const [h,b]=d.split(',');const bin=atob(b);const a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5).split(';')[0]})}
+async function fotoHoch(t,row,id){
+  if(!row.foto_pfad||!row.foto_pfad.startsWith('data:'))return;
+  const path=`${t}/${id||row.id}-${Date.now()}.jpg`;
+  chk(await sb.storage.from(CFG.bucket).upload(path,dataUrlBlob(row.foto_pfad),{contentType:'image/jpeg'}));
+  FOTO[path]=row.foto_pfad;row.foto_pfad=path;
+}
+async function fotosSignieren(){
+  let c={};try{c=JSON.parse(localStorage.getItem(FOTO_KEY)||'{}')}catch(e){}
+  const jetzt=Date.now(),paths=[...new Set([...S.bohne,...S.tasse].map(x=>x.foto_pfad).filter(p=>p&&!p.startsWith('data:')))];
+  const fehlt=paths.filter(p=>!(c[p]&&c[p].exp>jetzt+864e5));
+  if(fehlt.length){const d=chk(await sb.storage.from(CFG.bucket).createSignedUrls(fehlt,7*86400));d.forEach(x=>{if(x.signedUrl)c[x.path]={u:x.signedUrl,exp:jetzt+7*864e5}});}
+  const neu={};paths.forEach(p=>{if(c[p]){FOTO[p]=c[p].u;neu[p]=c[p]}});try{localStorage.setItem(FOTO_KEY,JSON.stringify(neu))}catch(e){}
+}
+const Remote={
+  async load(){
+    sb=window.supabase.createClient(CFG.url,CFG.key,{global:{headers:{'x-kaffee-token':TOKEN}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+    const res=await Promise.all(TABLES.map(t=>{let q=sb.from(t).select('*');if(t==='bezug')q=q.order('zeitpunkt');return q}));
+    S={v:2,ui:{}};TABLES.forEach((t,i)=>{S[t]=chk(res[i])});
+    S.einstellungen=S.einstellungen[0];
+    if(!S.einstellungen)throw new Error('TOKEN');
+    await fotosSignieren();
+  },
+  async save(){},
+  all(t){return S[t]},
+  get(t,id){return S[t].find(x=>x.id===id)},
+  async insert(t,row){row.id=row.id||uid();await fotoHoch(t,row);chk(await sb.from(t).insert(row));S[t].push(row);return row},
+  async update(t,id,patch){await fotoHoch(t,patch,id);chk(await sb.from(t).update(patch).eq('id',id));Object.assign(DB.get(t,id),patch)},
+  async remove(t,id){chk(await sb.from(t).delete().eq('id',id));S[t]=S[t].filter(x=>x.id!==id)},
+  async setRezeptTassen(tasse_id,links){
+    for(const l of links.filter(x=>x.standard))chk(await sb.from('rezept_tasse').update({standard:false}).eq('rezept_id',l.rezept_id).neq('tasse_id',tasse_id));
+    chk(await sb.from('rezept_tasse').delete().eq('tasse_id',tasse_id));
+    if(links.length)chk(await sb.from('rezept_tasse').insert(links));
+    S.rezept_tasse=S.rezept_tasse.filter(l=>l.tasse_id!==tasse_id).concat(links);
+  },
+  async setSettings(p){chk(await sb.from('einstellungen').update(p).eq('id',1));Object.assign(S.einstellungen,p)}
+};
+if(REMOTE)Object.assign(DB,Remote);
 
 /* ============ Fachlogik ============ */
 const aktivePackung=bid=>S.packung.find(p=>p.bohne_id===bid&&p.aktiv);
@@ -257,15 +310,16 @@ function vBruehen(){
   const rez=DB.get('rezept',U.rezept),stil=DB.get('stil',U.stil),bohne=DB.get('bohne',U.bohne);
   const ts=rez?tassenFuer(rez.id):[];const tasse=ts.find(t=>t.id===U.tasse);
   let h=`<h1>Kaffee</h1>`;
-  if(!persist)h+=`<div class="banner">Dieser Browser speichert nichts. Änderungen gehen beim Schliessen verloren.</div>`;
-  else if(S.ui.beispiel)h+=`<div class="banner">Beispieldaten. Unter Mehr &gt; Daten kannst du neu starten.</div>`;
+  if(REMOTE){}else if(!persist)h+=`<div class="banner">Dieser Browser speichert nichts. Änderungen gehen beim Schliessen verloren.</div>`;
+  else if(S.ui.beispiel)h+=`<div class="banner">Demo mit Beispieldaten, nur auf diesem Gerät. Für die gemeinsamen Daten den NFC-Tag scannen.</div>`;
+  else h+=`<div class="banner">Demo-Modus, nur auf diesem Gerät.</div>`;
   h+=`<h2>Bohne</h2>`;
-  h+=aktiv.length?`<div class="row">${aktiv.map(b=>{const p=aktivePackung(b.id);return `<button class="pick" data-bohne="${esc(b.id)}" aria-pressed="${b.id===U.bohne}"><img alt="" src="${esc(b.foto_pfad)}"><b>${esc(b.name)}</b><small>${esc(roestInfo(p))}</small></button>`}).join('')}</div>`
+  h+=aktiv.length?`<div class="row">${aktiv.map(b=>{const p=aktivePackung(b.id);return `<button class="pick" data-bohne="${esc(b.id)}" aria-pressed="${b.id===U.bohne}"><img alt="" src="${esc(fotoUrl(b.foto_pfad))}"><b>${esc(b.name)}</b><small>${esc(roestInfo(p))}</small></button>`}).join('')}</div>`
     :`<p class="mut">Keine Bohne mit offener Packung. Unter Bohnen eine erfassen.</p>`;
   h+=`<h2>Getränk</h2><div class="grid">${rezepte().map(r=>`<button class="chip" data-rezept="${esc(r.id)}" aria-pressed="${r.id===U.rezept}">${esc(r.name)}</button>`).join('')}</div>`;
   h+=`<h2>Stil</h2><div class="seg">${S.stil.map(s=>`<button class="chip" data-stil="${esc(s.id)}" aria-pressed="${s.id===U.stil}">${esc(s.name)} <span class="mut">1:${esc(s.yield_ratio)}</span></button>`).join('')}</div>`;
   if(rez&&rez.typ!=='pur'||ts.length>1){
-    h+=`<h2>Tasse</h2>`+(ts.length?`<div class="row">${ts.map(t=>`<button class="pick" data-tasse="${esc(t.id)}" aria-pressed="${t.id===U.tasse}"><img alt="" src="${esc(t.foto_pfad)}"><b>${esc(t.name||'Tasse')}</b><small>${esc(t.volumen_ml)} ml${t.standard?' · Standard':''}</small></button>`).join('')}</div>`
+    h+=`<h2>Tasse</h2>`+(ts.length?`<div class="row">${ts.map(t=>`<button class="pick" data-tasse="${esc(t.id)}" aria-pressed="${t.id===U.tasse}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><b>${esc(t.name||'Tasse')}</b><small>${esc(t.volumen_ml)} ml${t.standard?' · Standard':''}</small></button>`).join('')}</div>`
       :`<p class="mut">Diesem Getränk ist keine Tasse zugeordnet (Tassen &gt; Tasse bearbeiten).</p>`);
   }
   if(bohne&&rez&&stil){
@@ -292,9 +346,9 @@ function vBruehen(){
 function vBohnen(){
   const list=[...S.bohne].sort((a,b)=>(!!aktivePackung(b.id))-(!!aktivePackung(a.id))||a.name.localeCompare(b.name));
   return `<h1>Bohnen</h1><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newBohne">Neue Bohne</button></div><div class="list">${list.map(b=>{const p=aktivePackung(b.id);
-    return `<button class="item ${p?'':'off'}" data-editbohne="${esc(b.id)}"><img alt="" src="${esc(b.foto_pfad)}"><div><b>${esc(b.name)}</b><small>${p?`Mahlgrad ${fg(p.mahlgrad)} · Offset ${fg(b.ristretto_offset)} · ${esc(roestInfo(p))}`:'keine offene Packung'}</small></div></button>`}).join('')||'<p class="mut">Noch keine Bohnen.</p>'}</div>`;
+    return `<button class="item ${p?'':'off'}" data-editbohne="${esc(b.id)}"><img alt="" src="${esc(fotoUrl(b.foto_pfad))}"><div><b>${esc(b.name)}</b><small>${p?`Mahlgrad ${fg(p.mahlgrad)} · Offset ${fg(b.ristretto_offset)} · ${esc(roestInfo(p))}`:'keine offene Packung'}</small></div></button>`}).join('')||'<p class="mut">Noch keine Bohnen.</p>'}</div>`;
 }
-function fotoFeld(id,src){return `<label>Foto *</label><img class="thumb" id="${id}Img" alt="" src="${esc(src||'')}" ${src?'':'style="visibility:hidden"'}><input type="file" accept="image/*" id="${id}"><input type="hidden" id="${id}Val" value="${esc(src||'')}">`}
+function fotoFeld(id,src){return `<label>Foto *</label><img class="thumb" id="${id}Img" alt="" src="${esc(fotoUrl(src))}" ${src?'':'style="visibility:hidden"'}><input type="file" accept="image/*" id="${id}"><input type="hidden" id="${id}Val" value="${esc(src||'')}">`}
 function datumFelder(p,pre){p=p||{datum_typ:'roestdatum'};return `<div class="two"><div><label>Datum-Typ *</label><select id="${pre}Typ">${[['roestdatum','Röstdatum'],['mhd','MHD'],['unbekannt','unbekannt']].map(([v,l])=>`<option value="${v}" ${p.datum_typ===v?'selected':''}>${l}</option>`).join('')}</select></div><div><label>Datum</label><input type="date" id="${pre}Datum" value="${esc(p.datum||'')}"></div></div>`}
 function sheetBohne(id){
   const b=id?DB.get('bohne',id):{ristretto_offset:1.0};const p=id?aktivePackung(id):null;const lp=id?letztePackung(id):null;
@@ -344,13 +398,13 @@ function sheetBohne(id){
   if($('#leerBtn'))confirmBtn($('#leerBtn'),'Wirklich leer?',async()=>{await DB.update('packung',p.id,{aktiv:false});closeSheet();toast('Packung geschlossen');});
   if($('#delB'))confirmBtn($('#delB'),'Mit allen Packungen löschen?',async()=>{
     if(S.bezug.some(z=>S.packung.some(x=>x.id===z.packung_id&&x.bohne_id===id)))return err('Es gibt Bezüge dieser Bohne. Stattdessen "Packung leer" verwenden.');
-    S.packung=S.packung.filter(x=>x.bohne_id!==id);await DB.remove('bohne',id);closeSheet();toast('Bohne gelöscht');});
+    for(const x of S.packung.filter(x=>x.bohne_id===id))await DB.remove('packung',x.id);await DB.remove('bohne',id);closeSheet();toast('Bohne gelöscht');});
 }
 
 /* ============ Ansicht: Tassen ============ */
 function vTassen(){
   return `<h1>Tassen</h1><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newTasse">Neue Tasse</button></div><div class="list">${S.tasse.map(t=>{const rs=S.rezept_tasse.filter(l=>l.tasse_id===t.id).map(l=>{const r=DB.get('rezept',l.rezept_id);return r?r.name+(l.standard?' (Std.)':''):''}).filter(Boolean);
-    return `<button class="item" data-edittasse="${esc(t.id)}"><img alt="" src="${esc(t.foto_pfad)}"><div><b>${esc(t.name||'Tasse')} · ${esc(t.volumen_ml)} ml</b><small>${esc(rs.join(', ')||'keinem Getränk zugeordnet')}</small></div></button>`}).join('')||'<p class="mut">Noch keine Tassen.</p>'}</div>`;
+    return `<button class="item" data-edittasse="${esc(t.id)}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><div><b>${esc(t.name||'Tasse')} · ${esc(t.volumen_ml)} ml</b><small>${esc(rs.join(', ')||'keinem Getränk zugeordnet')}</small></div></button>`}).join('')||'<p class="mut">Noch keine Tassen.</p>'}</div>`;
 }
 function sheetTasse(id){
   const t=id?DB.get('tasse',id):{};
@@ -383,8 +437,9 @@ function vMehr(){
   <p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveSet">Einstellungen speichern</button></div>
   <h2>Letzte Bezüge</h2>${log.length?`<table><tr><th>Wann</th><th>Was</th><th>Mahlgrad</th></tr>${log.map(z=>{const p=DB.get('packung',z.packung_id),b=p&&DB.get('bohne',p.bohne_id),r=DB.get('rezept',z.rezept_id),s=DB.get('stil',z.stil_id);const d=new Date(z.zeitpunkt);
     return `<tr><td>${d.getDate()}.${d.getMonth()+1}. ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</td><td>${esc(r?.name)} ${esc(s?.name?.slice(0,4))}. · ${esc(b?.name)}</td><td class="n">${esc(fg(z.mahlgrad_verwendet))}</td></tr>`}).join('')}</table>`:'<p class="mut">Noch keine Bezüge.</p>'}
-  <h2>Daten</h2><p class="mut">Alles liegt nur in diesem Browser auf diesem Gerät. Zur Sicherung kopieren, auf einem anderen Gerät einfügen.</p>
-  <div class="bar"><button class="btn" id="exp">Daten kopieren</button><button class="btn" id="imp">Daten einfügen</button><button class="btn warn" id="reset">Beispieldaten neu laden</button><button class="btn warn" id="empty">Leer starten</button></div><div id="impBox"></div>`;
+  <h2>Daten</h2>${REMOTE?`<p class="mut">Verbunden: gemeinsame Daten in Supabase. Dieses Gerät hat Zugang über den NFC-Tag.</p><div class="bar"><button class="btn" id="exp">Daten kopieren</button><button class="btn warn" id="logout">Zugang auf diesem Gerät entfernen</button></div>`
+  :`<p class="mut">Demo-Modus: alles liegt nur in diesem Browser auf diesem Gerät. Für die gemeinsamen Daten den NFC-Tag scannen.</p>
+  <div class="bar"><button class="btn" id="exp">Daten kopieren</button><button class="btn" id="imp">Daten einfügen</button><button class="btn warn" id="reset">Beispieldaten neu laden</button><button class="btn warn" id="empty">Leer starten</button></div>`}<div id="impBox"></div>`;
 }
 
 /* ============ Sheet, Bestätigung, Foto ============ */
@@ -437,13 +492,14 @@ $('#app').addEventListener('click',async e=>{
   else if(t.id==='saveSet'){
     const p={};let bad=false;document.querySelectorAll('[data-set]').forEach(i=>{const v=num(i.value);if(v==null||v<=0)bad=true;p[i.dataset.set]=v;});
     if(p.fuellgrad>1)bad=true;if(bad){$('#err').textContent='Bitte nur positive Zahlen, Füllgrad höchstens 1.';return;}
-    document.querySelectorAll('[data-stilr]').forEach(i=>{const v=num(i.value);if(v>0)DB.get('stil',i.dataset.stilr).yield_ratio=v;});
-    document.querySelectorAll('[data-sieb]').forEach(i=>{DB.get('rezept',i.dataset.sieb).sieb=i.value;});
-    document.querySelectorAll('[data-sf]').forEach(i=>{const v=num(i.value);if(v>=1)DB.get('rezept',i.dataset.sf).schaumfaktor=v;});
-    document.querySelectorAll('[data-anw]').forEach(i=>{DB.get('rezept',i.dataset.anw).schaum_anweisung=i.value.trim();});
+    for(const i of document.querySelectorAll('[data-stilr]')){const v=num(i.value);if(v>0&&v!==DB.get('stil',i.dataset.stilr).yield_ratio)await DB.update('stil',i.dataset.stilr,{yield_ratio:v});}
+    for(const r of rezepte()){const pt={};const si=document.querySelector(`[data-sieb="${r.id}"]`),sf=document.querySelector(`[data-sf="${r.id}"]`),an=document.querySelector(`[data-anw="${r.id}"]`);
+      if(si&&si.value!==r.sieb)pt.sieb=si.value;if(sf){const v=num(sf.value);if(v>=1&&v!==r.schaumfaktor)pt.schaumfaktor=v;}if(an&&an.value.trim()!==(r.schaum_anweisung||''))pt.schaum_anweisung=an.value.trim();
+      if(Object.keys(pt).length)await DB.update('rezept',r.id,pt);}
     await DB.setSettings(p);toast('Einstellungen gespeichert');
   }
   else if(t.id==='exp'){const txt=JSON.stringify(S);try{await navigator.clipboard.writeText(txt);toast(`Kopiert (${Math.round(txt.length/1024)} KB)`);}catch(x){$('#impBox').innerHTML=`<label>Kopiere diesen Text von Hand</label><textarea rows="5" readonly>${esc(txt)}</textarea>`;}return;}
+  else if(t.id==='logout'){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Sicher? Danach NFC-Tag neu scannen';return;}try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(FOTO_KEY)}catch(x){}location.reload();return;}
   else if(t.id==='imp'){$('#impBox').innerHTML=`<label for="impTxt">Gesicherte Daten einfügen</label><textarea id="impTxt" rows="5"></textarea><div class="bar"><button class="btn pri" id="impOk">Übernehmen (ersetzt alles)</button></div>`;return;}
   else if(t.id==='impOk'){try{const o=JSON.parse($('#impTxt').value);if(!o.einstellungen||!Array.isArray(o.bohne))throw 0;S=o;if(!S.ui)S.ui={};await DB.save();toast('Daten übernommen');}catch(x){toast('Text ist keine gültige Sicherung');return;}}
   else if(t.id==='reset'||t.id==='empty'){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Sicher? Alles wird ersetzt';return;}
@@ -452,7 +508,14 @@ $('#app').addEventListener('click',async e=>{
   render();
 });
 
-DB.load().then(render);
+window.addEventListener('unhandledrejection',e=>{toast('Fehler: '+(e.reason&&e.reason.message||e.reason));});
+DB.load().then(render).catch(e=>{
+  const tok=e.message==='TOKEN';
+  $('#app').innerHTML=`<h1>Kaffee</h1><div class="box"><b>${tok?'Zugang ungültig':'Keine Verbindung zur Datenbank'}</b><p class="mut">${tok?'Das gespeicherte Token passt nicht. Bitte den NFC-Tag an der Maschine erneut scannen.':'Prüfe die Internetverbindung. Falls das Supabase-Projekt pausiert ist (nach 7 Tagen ohne Nutzung), im Supabase-Dashboard fortsetzen.'}</p><p class="mut">${esc(tok?'':e.message)}</p>
+  <div class="bar"><button class="btn pri" id="reload">Neu laden</button>${tok?`<button class="btn" id="tokDel">Token entfernen</button>`:''}</div></div>`;
+  $('#reload').onclick=()=>location.reload();
+  if(tok)$('#tokDel').onclick=()=>{try{localStorage.removeItem(TOKEN_KEY)}catch(x){}location.reload()};
+});
 }
 </script>
 </body>
