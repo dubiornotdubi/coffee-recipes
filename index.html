@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaffee-Rechner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhiges Werkzeug an der Maschine, eine Hand, wenig Text
+   IDEA: Bezugszettel einer Kaffeebar, Bohne und Tasse als Bilder
+   PICTURE: der Ergebnis-Block mit grossem Mahlgrad ist das Bild
+   COLOUR and TYPE: Espresso-Braun, Crema-Gold als Akzent, Figtree
+   LAYOUT: eine Spalte, Abschnitte untereinander, Navigation unten */
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f1ec,#16110e);--card:light-dark(#fff,#221a15);--ink:light-dark(#1d1410,#f3ece4);
+--mut:light-dark(#76665a,#b3a294);--line:light-dark(#e3dbd1,#3a2e26);--pri:light-dark(#4a2c1d,#e9b45a);
+--onpri:light-dark(#fff,#1d1410);--acc:#e0a43a;--sel:light-dark(#f6e6c8,#3d2c17);--warn:light-dark(#a3361b,#ff8f6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+main{max-width:640px;margin:0 auto;padding:12px 16px 24px}
+h1{font-size:32px;line-height:1.05;margin:8px 0 4px;font-weight:800}
+h2{font-size:18px;margin:22px 0 8px;font-weight:800}
+.mut{color:var(--mut);font-size:14px}
+.row{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin:0 -2px}
+.pick{flex:none;scroll-snap-align:start;width:124px;border:2px solid var(--line);background:var(--card);border-radius:14px;padding:6px;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.pick img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;display:block;background:var(--line)}
+.pick b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:14px;line-height:1.2;margin-top:6px;overflow:hidden}
+.pick small{color:var(--mut);font-size:13px}
+.pick[aria-pressed=true],.chip[aria-pressed=true]{border-color:var(--pri);background:var(--sel)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.chip{border:2px solid var(--line);background:var(--card);color:inherit;border-radius:12px;min-height:48px;font:600 15px Figtree,sans-serif;padding:6px;cursor:pointer}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.res{background:var(--pri);color:var(--onpri);border-radius:20px;padding:18px;margin-top:22px}
+.res .lab{font-size:13px;opacity:.8}
+.grind{display:flex;align-items:center;gap:12px;margin:4px 0 12px}
+.grind output{font-size:clamp(56px,18vw,80px);font-weight:800;line-height:1;flex:1;text-align:center;font-variant-numeric:tabular-nums}
+.grind button{width:60px;height:60px;border-radius:50%;border:2px solid currentColor;background:transparent;color:inherit;font:800 28px Figtree,sans-serif;cursor:pointer}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.kv div b{display:block;font-size:24px;white-space:nowrap}
+.note{font-size:14px;margin-top:12px;opacity:.9}
+.big{width:100%;min-height:54px;border:0;border-radius:14px;font:800 18px Figtree,sans-serif;cursor:pointer;margin-top:16px;background:var(--acc);color:#1d1410}
+.btn{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:inherit;font:600 15px Figtree,sans-serif;padding:8px 14px;cursor:pointer}
+.btn.pri{background:var(--pri);color:var(--onpri);border-color:var(--pri)}
+.btn.warn{color:var(--warn)}
+.list{display:grid;gap:8px}
+.item{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;color:inherit;font:inherit;text-align:left;width:100%;cursor:pointer}
+.item img{width:56px;height:56px;border-radius:10px;object-fit:cover;flex:none}
+.item div{flex:1}.item small{display:block;color:var(--mut);font-size:13px}
+.off{opacity:.55}
+nav{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{min-height:60px;border:0;background:none;color:var(--mut);font:600 14px Figtree,sans-serif;cursor:pointer}
+nav button[aria-current=true]{color:var(--pri);box-shadow:inset 0 3px 0 var(--acc)}
+.sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:5;display:none}
+.sheet.on{display:block}
+label{display:block;font-size:14px;font-weight:600;margin:12px 0 4px}
+input,select,textarea{width:100%;font:16px Figtree,sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:inherit;min-height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:12px}
+.err{color:var(--warn);font-size:14px;font-weight:600;min-height:1em}
+.thumb{width:96px;height:96px;border-radius:12px;object-fit:cover;display:block;margin-bottom:6px;background:var(--line)}
+.toast{position:fixed;left:16px;right:16px;bottom:92px;max-width:600px;margin:auto;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;transform:translateY(160px);transition:transform .25s;z-index:9}
+.toast.on{transform:none}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.banner{background:var(--sel);border-radius:10px;padding:8px 12px;font-size:14px;margin-bottom:8px}
+td select{min-width:104px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;white-space:nowrap}
+</style>
+</head>
+<body>
+<main id="app"><h1>Kaffee</h1><p class="mut">Lade ...</p></main>
+<div class="sheet" id="sheet"><main id="sheetIn"></main></div>
+<div class="toast" id="toast" role="status"></div>
+<nav id="nav">
+<button data-v="bruehen">Brühen</button><button data-v="bohnen">Bohnen</button><button data-v="tassen">Tassen</button><button data-v="mehr">Mehr</button>
+</nav>
+<script>
+{
+/* ============ Hilfen ============ */
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>(crypto.randomUUID?crypto.randomUUID():'id'+Date.now().toString(36)+Math.random().toString(36).slice(2));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const r1=x=>Math.round(x*10)/10;
+const f1=x=>(Math.round(x*10)/10).toFixed(1);
+const num=v=>{const n=parseFloat(String(v).replace(',','.'));return isFinite(n)?n:null};
+const dmy=s=>s?s.split('-').reverse().join('.'):'';
+const daysSince=s=>{const [y,m,d]=s.split('-').map(Number);return Math.floor((new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5)};
+const roestInfo=p=>!p?'':p.datum_typ==='roestdatum'?`geröstet vor ${daysSince(p.datum)} Tagen`:p.datum_typ==='mhd'?`MHD ${dmy(p.datum)}`:'Datum unbekannt';
+
+/* Platzhalterbilder für Beispieldaten (SVG) */
+const phBean=(name,hue)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${hue} 35% 82%)"/><ellipse cx="50" cy="52" rx="24" ry="32" fill="hsl(${hue} 45% 26%)" transform="rotate(25 50 52)"/><path d="M40 26 Q58 52 44 80" stroke="hsl(${hue} 30% 70%)" stroke-width="4" fill="none" transform="rotate(25 50 52)"/><text x="50" y="96" font-family="sans-serif" font-size="11" text-anchor="middle" fill="hsl(${hue} 45% 22%)">${name}</text></svg>`);
+const phCup=(vol,hue)=>{const h=18+vol/6,w=26+vol/9;return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${hue} 30% 88%)"/><path d="M${50-w/2} ${78-h} h${w} l-4 ${h} h${-w+8} z" fill="hsl(${hue} 40% 45%)"/><path d="M${50+w/2-2} ${82-h*0.8} q12 2 0 ${h*0.5}" stroke="hsl(${hue} 40% 45%)" stroke-width="4" fill="none"/><ellipse cx="50" cy="84" rx="${w/2+10}" ry="4" fill="hsl(${hue} 20% 70%)"/><text x="50" y="18" font-family="sans-serif" font-size="12" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${vol} ml</text></svg>`)};
+
+/* ============ Beispieldaten ============ */
+function seed(){
+  const R=(name,typ,sieb,sf,anw,s)=>({id:uid(),name,typ,sieb,schaumfaktor:sf,schaum_anweisung:anw,sortierung:s});
+  const rez=[R('Espresso','pur','single',null,'',1),R('Doppio','pur','doppel',null,'',2),
+    R('Cortado','milch','doppel',1.05,'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',3),
+    R('Flat White','milch','doppel',1.1,'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',4),
+    R('Cappuccino','milch','doppel',1.35,'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',5),
+    R('Americano','wasser','doppel',null,'',6)];
+  const T=(name,vol,hue)=>({id:uid(),name,volumen_ml:vol,foto_pfad:phCup(vol,hue)});
+  const tas=[T('Espressotasse',80,20),T('Glas klein',110,200),T('Tasse weiss',170,35),T('Tasse blau',180,215),T('Becher',250,10)];
+  const map={Espresso:[[0,1]],Doppio:[[0,0],[1,1]],Cortado:[[1,1]],'Flat White':[[2,1],[3,0]],Cappuccino:[[3,1],[2,0]],Americano:[[4,1]]};
+  const rt=[];rez.forEach(r=>map[r.name].forEach(([i,s])=>rt.push({rezept_id:r.id,tasse_id:tas[i].id,standard:!!s})));
+  const b1={id:uid(),name:'Beispiel Hausmischung',foto_pfad:phBean('Hausmischung',28),ristretto_offset:1.0,roester:'Beispielrösterei',herkunft:'Brasilien / Indien',prozess:'',roestgrad:'mittel-dunkel',notizen:'',shop_link:'',erstellt_am:today()};
+  const b2={id:uid(),name:'Beispiel Äthiopien',foto_pfad:phBean('Äthiopien',90),ristretto_offset:1.5,roester:'',herkunft:'Äthiopien',prozess:'gewaschen',roestgrad:'hell',notizen:'',shop_link:'',erstellt_am:today()};
+  const d=new Date();d.setDate(d.getDate()-12);const rd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return {v:1,
+    einstellungen:{fuellgrad:0.9,milch_rest_ml:15,mahlgrad_schritt:0.5,dosis_single_g:11.5,dosis_doppel_g:17},
+    stil:[{id:uid(),name:'Italienisch',yield_ratio:2.0,offset_aktiv:false},{id:uid(),name:'Australisch',yield_ratio:1.3,offset_aktiv:true}],
+    bohne:[b1,b2],
+    packung:[{id:uid(),bohne_id:b1.id,datum_typ:'mhd',datum:'2027-06-30',kaufdatum:today(),preis_chf:9.9,gewicht_g:500,mahlgrad:12.5,mahlgrad_datum:today(),aktiv:true},
+             {id:uid(),bohne_id:b2.id,datum_typ:'roestdatum',datum:rd,kaufdatum:today(),preis_chf:16.5,gewicht_g:250,mahlgrad:10.0,mahlgrad_datum:today(),aktiv:true}],
+    tasse:tas,rezept:rez,rezept_tasse:rt,bezug:[],
+    ui:{beispiel:true}};
+}
+
+/* ============ Datenschicht (lokal). Später gleiche Methoden gegen Supabase. ============ */
+const KEY='kaffee-rechner-v1';
+let S,persist=true;
+const DB={
+  async load(){try{const raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):seed();}catch(e){persist=false;S=seed();}if(!S.ui)S.ui={};await DB.save();},
+  async save(){if(!persist)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){persist=false;toast('Speichern im Browser fehlgeschlagen (Speicher voll?)');}},
+  all(t){return S[t]},
+  get(t,id){return S[t].find(x=>x.id===id)},
+  async insert(t,row){row.id=row.id||uid();S[t].push(row);await DB.save();return row},
+  async update(t,id,patch){Object.assign(DB.get(t,id),patch);await DB.save()},
+  async remove(t,id){S[t]=S[t].filter(x=>x.id!==id);await DB.save()},
+  async setRezeptTassen(tasse_id,links){S.rezept_tasse=S.rezept_tasse.filter(l=>l.tasse_id!==tasse_id).concat(links);await DB.save()},
+  async setSettings(p){Object.assign(S.einstellungen,p);await DB.save()}
+};
+
+/* ============ Fachlogik ============ */
+const aktivePackung=bid=>S.packung.find(p=>p.bohne_id===bid&&p.aktiv);
+const letztePackung=bid=>S.packung.filter(p=>p.bohne_id===bid).sort((a,b)=>(b.kaufdatum||'').localeCompare(a.kaufdatum||''))[0];
+const rezepte=()=>[...S.rezept].sort((a,b)=>a.sortierung-b.sortierung);
+const tassenFuer=rid=>S.rezept_tasse.filter(l=>l.rezept_id===rid).map(l=>({...DB.get('tasse',l.tasse_id),standard:l.standard})).filter(t=>t.id);
+
+function berechne({bohne,packung,rezept,stil,tasse,adj}){
+  const E=S.einstellungen;
+  const dosis=rezept.sieb==='single'?E.dosis_single_g:E.dosis_doppel_g;
+  const yieldG=Math.round(dosis*stil.yield_ratio);
+  const basis=packung.mahlgrad;
+  const vorschlag=r1(basis-(stil.offset_aktiv?bohne.ristretto_offset:0));
+  const mahlgrad=r1(vorschlag+adj);
+  const out={dosis,yieldG,basis,vorschlag,mahlgrad,milch:null,wasser:null,hinweis:''};
+  if(tasse&&rezept.typ!=='pur'){
+    const nutz=tasse.volumen_ml*E.fuellgrad;const rest=nutz-yieldG;
+    if(rest<=0)out.hinweis='Die Tasse ist für diesen Bezug zu klein.';
+    else if(rezept.typ==='milch')out.milch=Math.ceil((rest/rezept.schaumfaktor+E.milch_rest_ml)/5)*5;
+    else out.wasser=Math.round(rest/5)*5;
+  }
+  return out;
+}
+
+async function gemacht(sel,res){
+  const {bohne,packung,rezept,stil,tasse}=sel;
+  await DB.insert('bezug',{zeitpunkt:new Date().toISOString(),packung_id:packung.id,rezept_id:rezept.id,stil_id:stil.id,tasse_id:tasse?tasse.id:null,mahlgrad_verwendet:res.mahlgrad});
+  if(!stil.offset_aktiv){
+    await DB.update('packung',packung.id,{mahlgrad:res.mahlgrad,mahlgrad_datum:today()});
+    return `Gespeichert. Basis-Mahlgrad ${f1(res.mahlgrad)}`+(res.mahlgrad!==res.basis?` (vorher ${f1(res.basis)})`:'');
+  }
+  const off=r1(res.basis-res.mahlgrad);
+  await DB.update('bohne',bohne.id,{ristretto_offset:off});
+  return `Gespeichert. Ristretto-Offset ${f1(off)}`+(off<0?' (negativ: gröber als Basis)':'');
+}
+
+async function nachkauf(bohne_id,{datum_typ,datum,preis_chf,gewicht_g}){
+  const alt=aktivePackung(bohne_id)||letztePackung(bohne_id);
+  if(alt&&alt.aktiv)await DB.update('packung',alt.id,{aktiv:false});
+  return DB.insert('packung',{bohne_id,datum_typ,datum:datum_typ==='unbekannt'?null:datum,kaufdatum:today(),preis_chf,gewicht_g:gewicht_g??(alt?alt.gewicht_g:null),
+    mahlgrad:alt?alt.mahlgrad:12,mahlgrad_datum:alt?alt.mahlgrad_datum:today(),aktiv:true});
+}
+
+/* ============ Fotos verkleinern ============ */
+function fotoLaden(file){return new Promise((ok,ko)=>{const img=new Image();const u=URL.createObjectURL(file);
+  img.onload=()=>{const m=480,k=Math.min(1,m/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',0.75));};
+  img.onerror=()=>ko(new Error('Bild konnte nicht gelesen werden'));img.src=u;});}
+
+/* ============ UI-Zustand ============ */
+const U={view:'bruehen',bohne:null,rezept:null,stil:null,tasse:null,adj:0,busy:false};
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+
+function defaults(){
+  const aktiv=S.bohne.filter(b=>aktivePackung(b.id));
+  const last=S.bezug[S.bezug.length-1];
+  if(!U.bohne||!aktivePackung(U.bohne)){const lp=last&&DB.get('packung',last.packung_id);U.bohne=(lp&&aktivePackung(lp.bohne_id)?lp.bohne_id:aktiv[0]?.id)||null;}
+  if(!U.rezept||!DB.get('rezept',U.rezept))U.rezept=(last&&DB.get('rezept',last.rezept_id)?last.rezept_id:rezepte()[0]?.id)||null;
+  if(!U.stil||!DB.get('stil',U.stil))U.stil=(last&&DB.get('stil',last.stil_id)?last.stil_id:S.stil[0]?.id)||null;
+  const ts=U.rezept?tassenFuer(U.rezept):[];
+  if(!ts.find(t=>t.id===U.tasse))U.tasse=(ts.find(t=>t.standard)||ts[0]||{}).id||null;
+}
+
+/* ============ Ansicht: Brühen ============ */
+function vBruehen(){
+  defaults();
+  const aktiv=S.bohne.filter(b=>aktivePackung(b.id));
+  const rez=DB.get('rezept',U.rezept),stil=DB.get('stil',U.stil),bohne=DB.get('bohne',U.bohne);
+  const ts=rez?tassenFuer(rez.id):[];const tasse=ts.find(t=>t.id===U.tasse);
+  let h=`<h1>Kaffee</h1>`;
+  if(!persist)h+=`<div class="banner">Dieser Browser speichert nichts. Änderungen gehen beim Schliessen verloren.</div>`;
+  else if(S.ui.beispiel)h+=`<div class="banner">Beispieldaten. Unter Mehr &gt; Daten kannst du neu starten.</div>`;
+  h+=`<h2>Bohne</h2>`;
+  h+=aktiv.length?`<div class="row">${aktiv.map(b=>{const p=aktivePackung(b.id);return `<button class="pick" data-bohne="${esc(b.id)}" aria-pressed="${b.id===U.bohne}"><img alt="" src="${esc(b.foto_pfad)}"><b>${esc(b.name)}</b><small>${esc(roestInfo(p))}</small></button>`}).join('')}</div>`
+    :`<p class="mut">Keine Bohne mit offener Packung. Unter Bohnen eine erfassen.</p>`;
+  h+=`<h2>Getränk</h2><div class="grid">${rezepte().map(r=>`<button class="chip" data-rezept="${esc(r.id)}" aria-pressed="${r.id===U.rezept}">${esc(r.name)}</button>`).join('')}</div>`;
+  h+=`<h2>Stil</h2><div class="seg">${S.stil.map(s=>`<button class="chip" data-stil="${esc(s.id)}" aria-pressed="${s.id===U.stil}">${esc(s.name)} <span class="mut">1:${esc(s.yield_ratio)}</span></button>`).join('')}</div>`;
+  if(rez&&rez.typ!=='pur'||ts.length>1){
+    h+=`<h2>Tasse</h2>`+(ts.length?`<div class="row">${ts.map(t=>`<button class="pick" data-tasse="${esc(t.id)}" aria-pressed="${t.id===U.tasse}"><img alt="" src="${esc(t.foto_pfad)}"><b>${esc(t.name||'Tasse')}</b><small>${esc(t.volumen_ml)} ml${t.standard?' · Standard':''}</small></button>`).join('')}</div>`
+      :`<p class="mut">Diesem Getränk ist keine Tasse zugeordnet (Tassen &gt; Tasse bearbeiten).</p>`);
+  }
+  if(bohne&&rez&&stil){
+    const pk=aktivePackung(bohne.id);
+    const r=berechne({bohne,packung:pk,rezept:rez,stil,tasse,adj:U.adj});
+    h+=`<section class="res" aria-live="polite"><div class="lab">Mahlgrad DF54${stil.offset_aktiv?` (Basis ${f1(r.basis)} − Offset ${f1(bohne.ristretto_offset)})`:''}</div>
+    <div class="grind"><button id="minus" aria-label="feiner">−</button><output>${f1(r.mahlgrad)}</output><button id="plus" aria-label="gröber">+</button></div>
+    ${U.adj?`<div class="lab" style="text-align:center;margin:-6px 0 10px">Vorschlag ${f1(r.vorschlag)}, angepasst ${U.adj>0?'+':''}${f1(U.adj)}</div>`:''}
+    <div class="kv"><div><span class="lab">Dosis (${rez.sieb==='single'?'Single':'Doppel'})</span><b>${f1(r.dosis)} g</b></div><div><span class="lab">Ziel-Yield</span><b>${r.yieldG} g</b></div>
+    ${r.milch!=null?`<div><span class="lab">Milch kalt</span><b>${r.milch} ml</b></div>`:''}${r.wasser!=null?`<div><span class="lab">Heisswasser</span><b>${r.wasser} ml</b></div>`:''}</div>
+    ${r.hinweis?`<p class="note"><b>${esc(r.hinweis)}</b></p>`:''}${rez.typ==='milch'&&rez.schaum_anweisung?`<p class="note">${esc(rez.schaum_anweisung)}</p>`:''}
+    <button class="big" id="done">Gemacht</button></section>`;
+  }
+  return h;
+}
+
+/* ============ Ansicht: Bohnen ============ */
+function vBohnen(){
+  const list=[...S.bohne].sort((a,b)=>(!!aktivePackung(b.id))-(!!aktivePackung(a.id))||a.name.localeCompare(b.name));
+  return `<h1>Bohnen</h1><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newBohne">Neue Bohne</button></div><div class="list">${list.map(b=>{const p=aktivePackung(b.id);
+    return `<button class="item ${p?'':'off'}" data-editbohne="${esc(b.id)}"><img alt="" src="${esc(b.foto_pfad)}"><div><b>${esc(b.name)}</b><small>${p?`Mahlgrad ${f1(p.mahlgrad)} · Offset ${f1(b.ristretto_offset)} · ${esc(roestInfo(p))}`:'keine offene Packung'}</small></div></button>`}).join('')||'<p class="mut">Noch keine Bohnen.</p>'}</div>`;
+}
+function fotoFeld(id,src){return `<label>Foto *</label><img class="thumb" id="${id}Img" alt="" src="${esc(src||'')}" ${src?'':'style="visibility:hidden"'}><input type="file" accept="image/*" id="${id}"><input type="hidden" id="${id}Val" value="${esc(src||'')}">`}
+function datumFelder(p,pre){p=p||{datum_typ:'roestdatum'};return `<div class="two"><div><label>Datum-Typ *</label><select id="${pre}Typ">${[['roestdatum','Röstdatum'],['mhd','MHD'],['unbekannt','unbekannt']].map(([v,l])=>`<option value="${v}" ${p.datum_typ===v?'selected':''}>${l}</option>`).join('')}</select></div><div><label>Datum</label><input type="date" id="${pre}Datum" value="${esc(p.datum||'')}"></div></div>`}
+function sheetBohne(id){
+  const b=id?DB.get('bohne',id):{ristretto_offset:1.0};const p=id?aktivePackung(id):null;const lp=id?letztePackung(id):null;
+  const hist=id?S.packung.filter(x=>x.bohne_id===id&&!x.aktiv).sort((a,c)=>(c.kaufdatum||'').localeCompare(a.kaufdatum||'')):[];
+  let h=`<h1>${id?'Bohne bearbeiten':'Neue Bohne'}</h1>
+  <label for="bName">Name *</label><input id="bName" value="${esc(b.name||'')}">${fotoFeld('bFoto',b.foto_pfad)}
+  <label for="bOff">Ristretto-Offset (Skalenzahlen feiner)</label><input id="bOff" inputmode="decimal" value="${esc(f1(b.ristretto_offset))}">
+  <details ${id&&(b.roester||b.herkunft)?'open':''}><summary class="mut" style="margin-top:12px;cursor:pointer">Weitere Angaben</summary>
+  <div class="two"><div><label>Röster</label><input id="bRoe" value="${esc(b.roester||'')}"></div><div><label>Herkunft</label><input id="bHer" value="${esc(b.herkunft||'')}"></div></div>
+  <div class="two"><div><label>Prozess</label><input id="bPro" value="${esc(b.prozess||'')}"></div><div><label>Röstgrad</label><input id="bRg" value="${esc(b.roestgrad||'')}"></div></div>
+  <label>Shop-Link</label><input id="bShop" type="url" value="${esc(b.shop_link||'')}"><label>Notizen</label><textarea id="bNot" rows="2">${esc(b.notizen||'')}</textarea></details>`;
+  if(!id||p){
+    h+=`<div class="box"><b>${id?'Offene Packung':'Erste Packung'}</b>${datumFelder(p,'p')}
+    <div class="two"><div><label>Basis-Mahlgrad *</label><input id="pMg" inputmode="decimal" value="${esc(p?f1(p.mahlgrad):'')}"></div><div><label>Preis CHF</label><input id="pPreis" inputmode="decimal" value="${esc(p?.preis_chf??'')}"></div></div>
+    <div class="two"><div><label>Gewicht g</label><input id="pGew" inputmode="numeric" value="${esc(p?.gewicht_g??'')}"></div><div><label>Kaufdatum</label><input type="date" id="pKauf" value="${esc(p?.kaufdatum||today())}"></div></div>
+    ${p?`<p class="mut">Mahlgrad zuletzt gesetzt am ${esc(dmy(p.mahlgrad_datum))}</p><div class="bar"><button class="btn pri" id="nkBtn">Nachkauf</button><button class="btn warn" id="leerBtn">Packung leer</button></div>`:''}</div>`;
+  }else{
+    h+=`<div class="box"><b>Keine offene Packung</b><p class="mut">Neue Packung übernimmt den Mahlgrad ${lp?f1(lp.mahlgrad):'-'} der letzten Packung.</p><button class="btn pri" id="nkBtn">Neue Packung</button></div>`;
+  }
+  h+=`<div id="nkBox"></div>`;
+  if(hist.length)h+=`<h2>Frühere Packungen</h2><table><tr><th>Kauf</th><th>Datum</th><th>Mahlgrad</th><th>CHF</th></tr>${hist.map(x=>`<tr><td>${esc(dmy(x.kaufdatum))}</td><td>${esc(x.datum_typ==='unbekannt'?'-':dmy(x.datum))}</td><td class="n">${esc(f1(x.mahlgrad))}</td><td class="n">${esc(x.preis_chf??'')}</td></tr>`).join('')}</table>`;
+  h+=`<p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveB">Speichern</button><button class="btn" data-close>Abbrechen</button>${id?`<button class="btn warn" id="delB">Löschen</button>`:''}</div>`;
+  openSheet(h);bindFoto('bFoto');
+  const err=m=>{$('#err').textContent=m;return false};
+  const readPack=()=>{const typ=$('#pTyp').value,dat=$('#pDatum').value,mg=num($('#pMg').value);
+    if(typ!=='unbekannt'&&!dat)return err('Bitte Datum angeben oder "unbekannt" wählen.');if(mg==null)return err('Basis-Mahlgrad fehlt.');
+    return {datum_typ:typ,datum:typ==='unbekannt'?null:dat,mahlgrad:r1(mg),preis_chf:num($('#pPreis').value),gewicht_g:num($('#pGew').value),kaufdatum:$('#pKauf').value||null}};
+  $('#saveB').onclick=async()=>{
+    const name=$('#bName').value.trim(),foto=$('#bFotoVal').value,off=num($('#bOff').value);
+    if(!name)return err('Name fehlt.');if(!foto)return err('Foto fehlt.');if(off==null)return err('Offset ungültig.');
+    const row={name,foto_pfad:foto,ristretto_offset:r1(off),roester:$('#bRoe').value.trim(),herkunft:$('#bHer').value.trim(),prozess:$('#bPro').value.trim(),roestgrad:$('#bRg').value.trim(),shop_link:$('#bShop').value.trim(),notizen:$('#bNot').value.trim()};
+    let pk=null;if(!id||p){pk=readPack();if(!pk)return;}
+    if(id){await DB.update('bohne',id,row);if(p){if(pk.mahlgrad!==p.mahlgrad)pk.mahlgrad_datum=today();await DB.update('packung',p.id,pk);}}
+    else{const nb=await DB.insert('bohne',{...row,erstellt_am:today()});await DB.insert('packung',{...pk,bohne_id:nb.id,mahlgrad_datum:today(),aktiv:true});U.bohne=nb.id;}
+    closeSheet();toast('Bohne gespeichert');};
+  if($('#nkBtn'))$('#nkBtn').onclick=()=>{
+    $('#nkBox').innerHTML=`<div class="box"><b>${p?'Nachkauf':'Neue Packung'}</b><p class="mut">${p?'Die offene Packung wird geschlossen. ':''}Mahlgrad wird übernommen.</p>${datumFelder({datum_typ:p?.datum_typ||'roestdatum'},'n')}
+      <div class="two"><div><label>Preis CHF</label><input id="nPreis" inputmode="decimal" value="${esc(p?.preis_chf??lp?.preis_chf??'')}"></div><div><label>Gewicht g</label><input id="nGew" inputmode="numeric" value="${esc(p?.gewicht_g??lp?.gewicht_g??'')}"></div></div>
+      <div class="bar"><button class="btn pri" id="nkOk">Packung anlegen</button></div></div>`;
+    $('#nkBox').scrollIntoView({behavior:'smooth'});
+    $('#nkOk').onclick=async()=>{const typ=$('#nTyp').value,dat=$('#nDatum').value;if(typ!=='unbekannt'&&!dat)return err('Bitte Datum angeben oder "unbekannt" wählen.');
+      await nachkauf(id,{datum_typ:typ,datum:dat,preis_chf:num($('#nPreis').value),gewicht_g:num($('#nGew').value)});closeSheet();toast('Neue Packung angelegt');};
+  };
+  if($('#leerBtn'))confirmBtn($('#leerBtn'),'Wirklich leer?',async()=>{await DB.update('packung',p.id,{aktiv:false});closeSheet();toast('Packung geschlossen');});
+  if($('#delB'))confirmBtn($('#delB'),'Mit allen Packungen löschen?',async()=>{
+    if(S.bezug.some(z=>S.packung.some(x=>x.id===z.packung_id&&x.bohne_id===id)))return err('Es gibt Bezüge dieser Bohne. Stattdessen "Packung leer" verwenden.');
+    S.packung=S.packung.filter(x=>x.bohne_id!==id);await DB.remove('bohne',id);closeSheet();toast('Bohne gelöscht');});
+}
+
+/* ============ Ansicht: Tassen ============ */
+function vTassen(){
+  return `<h1>Tassen</h1><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newTasse">Neue Tasse</button></div><div class="list">${S.tasse.map(t=>{const rs=S.rezept_tasse.filter(l=>l.tasse_id===t.id).map(l=>{const r=DB.get('rezept',l.rezept_id);return r?r.name+(l.standard?' (Std.)':''):''}).filter(Boolean);
+    return `<button class="item" data-edittasse="${esc(t.id)}"><img alt="" src="${esc(t.foto_pfad)}"><div><b>${esc(t.name||'Tasse')} · ${esc(t.volumen_ml)} ml</b><small>${esc(rs.join(', ')||'keinem Getränk zugeordnet')}</small></div></button>`}).join('')||'<p class="mut">Noch keine Tassen.</p>'}</div>`;
+}
+function sheetTasse(id){
+  const t=id?DB.get('tasse',id):{};
+  const links=id?S.rezept_tasse.filter(l=>l.tasse_id===id):[];
+  const h=`<h1>${id?'Tasse bearbeiten':'Neue Tasse'}</h1><label>Name</label><input id="tName" value="${esc(t.name||'')}">${fotoFeld('tFoto',t.foto_pfad)}
+  <label>Volumen bis Rand (ml) *</label><input id="tVol" inputmode="numeric" value="${esc(t.volumen_ml??'')}">
+  <h2>Passt zu</h2><p class="mut">Standard = vorausgewählt bei diesem Getränk. Pro Getränk gibt es nur eine Standardtasse.</p>
+  <table>${rezepte().map(r=>{const l=links.find(x=>x.rezept_id===r.id);return `<tr><td>${esc(r.name)}</td><td><label style="margin:0;font-weight:400"><input type="checkbox" style="width:auto;min-height:0" data-rt="${esc(r.id)}" ${l?'checked':''}> passt</label></td><td><label style="margin:0;font-weight:400"><input type="checkbox" style="width:auto;min-height:0" data-std="${esc(r.id)}" ${l?.standard?'checked':''}> Standard</label></td></tr>`}).join('')}</table>
+  <p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveT">Speichern</button><button class="btn" data-close>Abbrechen</button>${id?`<button class="btn warn" id="delT">Löschen</button>`:''}</div>`;
+  openSheet(h);bindFoto('tFoto');
+  const err=m=>{$('#err').textContent=m};
+  $('#saveT').onclick=async()=>{const vol=num($('#tVol').value),foto=$('#tFotoVal').value;
+    if(!foto)return err('Foto fehlt.');if(!vol||vol<20)return err('Volumen fehlt oder ist unplausibel.');
+    const row={name:$('#tName').value.trim(),foto_pfad:foto,volumen_ml:Math.round(vol)};
+    const tid=id?(await DB.update('tasse',id,row),id):(await DB.insert('tasse',row)).id;
+    const nl=[];document.querySelectorAll('[data-rt]').forEach(c=>{if(!c.checked)return;const rid=c.dataset.rt;const std=document.querySelector(`[data-std="${rid}"]`).checked;
+      if(std)S.rezept_tasse.forEach(l=>{if(l.rezept_id===rid)l.standard=false});nl.push({rezept_id:rid,tasse_id:tid,standard:std});});
+    await DB.setRezeptTassen(tid,nl);closeSheet();toast('Tasse gespeichert');};
+  if($('#delT'))confirmBtn($('#delT'),'Wirklich löschen?',async()=>{await DB.setRezeptTassen(id,[]);await DB.remove('tasse',id);closeSheet();toast('Tasse gelöscht');});
+}
+
+/* ============ Ansicht: Mehr ============ */
+function vMehr(){
+  const E=S.einstellungen;
+  const fld=(k,l)=>`<div><label>${l}</label><input data-set="${k}" inputmode="decimal" value="${esc(E[k])}"></div>`;
+  const log=[...S.bezug].reverse().slice(0,30);
+  return `<h1>Mehr</h1><h2>Einstellungen</h2><div class="two">${fld('dosis_doppel_g','Dosis Doppelsieb g')}${fld('dosis_single_g','Dosis Single-Sieb g')}${fld('fuellgrad','Füllgrad Tasse (0-1)')}${fld('milch_rest_ml','Milch-Rest ml')}${fld('mahlgrad_schritt','Mahlgrad-Schritt')}</div>
+  <h2>Stile</h2><div class="two">${S.stil.map(s=>`<div><label>${esc(s.name)} Ratio 1:</label><input data-stilr="${esc(s.id)}" inputmode="decimal" value="${esc(s.yield_ratio)}"></div>`).join('')}</div>
+  <h2>Rezepte</h2><table><tr><th>Getränk</th><th>Sieb</th><th>Schaumfaktor</th></tr>${rezepte().map(r=>`<tr><td>${esc(r.name)}</td><td><select data-sieb="${esc(r.id)}"><option value="single" ${r.sieb==='single'?'selected':''}>single</option><option value="doppel" ${r.sieb==='doppel'?'selected':''}>doppel</option></select></td><td>${r.typ==='milch'?`<input data-sf="${esc(r.id)}" inputmode="decimal" value="${esc(r.schaumfaktor)}">`:'<span class="mut">-</span>'}</td></tr>${r.typ==='milch'?`<tr><td colspan="3"><input data-anw="${esc(r.id)}" value="${esc(r.schaum_anweisung||'')}" aria-label="Schaum-Anweisung ${esc(r.name)}" placeholder="Schaum-Anweisung"></td></tr>`:''}`).join('')}</table>
+  <p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveSet">Einstellungen speichern</button></div>
+  <h2>Letzte Bezüge</h2>${log.length?`<table><tr><th>Wann</th><th>Was</th><th>Mahlgrad</th></tr>${log.map(z=>{const p=DB.get('packung',z.packung_id),b=p&&DB.get('bohne',p.bohne_id),r=DB.get('rezept',z.rezept_id),s=DB.get('stil',z.stil_id);const d=new Date(z.zeitpunkt);
+    return `<tr><td>${d.getDate()}.${d.getMonth()+1}. ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</td><td>${esc(r?.name)} ${esc(s?.name?.slice(0,4))}. · ${esc(b?.name)}</td><td class="n">${esc(f1(z.mahlgrad_verwendet))}</td></tr>`}).join('')}</table>`:'<p class="mut">Noch keine Bezüge.</p>'}
+  <h2>Daten</h2><p class="mut">Alles liegt nur in diesem Browser auf diesem Gerät. Zur Sicherung kopieren, auf einem anderen Gerät einfügen.</p>
+  <div class="bar"><button class="btn" id="exp">Daten kopieren</button><button class="btn" id="imp">Daten einfügen</button><button class="btn warn" id="reset">Beispieldaten neu laden</button><button class="btn warn" id="empty">Leer starten</button></div><div id="impBox"></div>`;
+}
+
+/* ============ Sheet, Bestätigung, Foto ============ */
+function openSheet(h){$('#sheetIn').innerHTML=h;$('#sheet').classList.add('on');$('#sheet').scrollTop=0;}
+function closeSheet(){$('#sheet').classList.remove('on');render();}
+function confirmBtn(b,frage,fn){const orig=b.textContent;let armed=false,t;b.onclick=async()=>{if(!armed){armed=true;b.textContent=frage;t=setTimeout(()=>{armed=false;b.textContent=orig},4000);return}clearTimeout(t);await fn();}}
+function bindFoto(id){$('#'+id).onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=await fotoLaden(f);$('#'+id+'Val').value=d;const i=$('#'+id+'Img');i.src=d;i.style.visibility='visible';}catch(x){$('#err').textContent=x.message}}}
+
+/* ============ Render und Events ============ */
+function render(){
+  const V={bruehen:vBruehen,bohnen:vBohnen,tassen:vTassen,mehr:vMehr};
+  $('#app').innerHTML=V[U.view]();
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===U.view));
+}
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;U.view=b.dataset.v;render();scrollTo(0,0);};
+$('#sheet').addEventListener('click',e=>{if(e.target.closest('[data-close]'))closeSheet();});
+$('#app').addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+  if(d.bohne){U.bohne=d.bohne;U.adj=0;}
+  else if(d.rezept){U.rezept=d.rezept;U.adj=0;U.tasse=null;}
+  else if(d.stil){U.stil=d.stil;U.adj=0;}
+  else if(d.tasse){U.tasse=d.tasse;}
+  else if(t.id==='minus'||t.id==='plus'){U.adj=r1(U.adj+(t.id==='plus'?1:-1)*S.einstellungen.mahlgrad_schritt);}
+  else if(t.id==='done'){if(U.busy)return;U.busy=true;try{const bohne=DB.get('bohne',U.bohne),rezept=DB.get('rezept',U.rezept),stil=DB.get('stil',U.stil),packung=aktivePackung(U.bohne);
+    const tasse=tassenFuer(U.rezept).find(x=>x.id===U.tasse)||null;const res=berechne({bohne,packung,rezept,stil,tasse,adj:U.adj});
+    const m=await gemacht({bohne,packung,rezept,stil,tasse},res);U.adj=0;toast(m);}finally{U.busy=false;}}
+  else if(d.editbohne||t.id==='newBohne'){sheetBohne(d.editbohne||null);return;}
+  else if(d.edittasse||t.id==='newTasse'){sheetTasse(d.edittasse||null);return;}
+  else if(t.id==='saveSet'){
+    const p={};let bad=false;document.querySelectorAll('[data-set]').forEach(i=>{const v=num(i.value);if(v==null||v<=0)bad=true;p[i.dataset.set]=v;});
+    if(p.fuellgrad>1)bad=true;if(bad){$('#err').textContent='Bitte nur positive Zahlen, Füllgrad höchstens 1.';return;}
+    document.querySelectorAll('[data-stilr]').forEach(i=>{const v=num(i.value);if(v>0)DB.get('stil',i.dataset.stilr).yield_ratio=v;});
+    document.querySelectorAll('[data-sieb]').forEach(i=>{DB.get('rezept',i.dataset.sieb).sieb=i.value;});
+    document.querySelectorAll('[data-sf]').forEach(i=>{const v=num(i.value);if(v>=1)DB.get('rezept',i.dataset.sf).schaumfaktor=v;});
+    document.querySelectorAll('[data-anw]').forEach(i=>{DB.get('rezept',i.dataset.anw).schaum_anweisung=i.value.trim();});
+    await DB.setSettings(p);toast('Einstellungen gespeichert');
+  }
+  else if(t.id==='exp'){const txt=JSON.stringify(S);try{await navigator.clipboard.writeText(txt);toast(`Kopiert (${Math.round(txt.length/1024)} KB)`);}catch(x){$('#impBox').innerHTML=`<label>Kopiere diesen Text von Hand</label><textarea rows="5" readonly>${esc(txt)}</textarea>`;}return;}
+  else if(t.id==='imp'){$('#impBox').innerHTML=`<label for="impTxt">Gesicherte Daten einfügen</label><textarea id="impTxt" rows="5"></textarea><div class="bar"><button class="btn pri" id="impOk">Übernehmen (ersetzt alles)</button></div>`;return;}
+  else if(t.id==='impOk'){try{const o=JSON.parse($('#impTxt').value);if(!o.einstellungen||!Array.isArray(o.bohne))throw 0;S=o;if(!S.ui)S.ui={};await DB.save();toast('Daten übernommen');}catch(x){toast('Text ist keine gültige Sicherung');return;}}
+  else if(t.id==='reset'||t.id==='empty'){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Sicher? Alles wird ersetzt';return;}
+    S=seed();if(t.id==='empty'){S.bohne=[];S.packung=[];S.tasse=[];S.rezept_tasse=[];S.ui.beispiel=false;}await DB.save();U.bohne=U.tasse=null;toast(t.id==='empty'?'Leer gestartet':'Beispieldaten geladen');}
+  else return;
+  render();
+});
+
+DB.load().then(render);
+}
+</script>
+</body>
+</html>
