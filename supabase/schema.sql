@@ -96,8 +96,14 @@ create table bezug (
   rezept_id uuid not null references rezept(id) on delete restrict,
   stil_id uuid not null references stil(id) on delete restrict,
   tasse_id uuid references tasse(id) on delete set null,
-  mahlgrad_verwendet numeric(5,2) not null
+  mahlgrad_verwendet numeric(5,2) not null,
+  -- freiwillige Details (Shot-Log light); null = nicht erfasst
+  yield_g numeric(4,1) check (yield_g is null or yield_g > 0),
+  zeit_s int check (zeit_s is null or zeit_s > 0),
+  geschmack smallint check (geschmack is null or geschmack between -3 and 3),  -- -3 sehr sauer .. 0 gut .. +3 sehr bitter
+  notiz text
 );
+create index bezug_packung_zeit on bezug (packung_id, zeitpunkt desc);
 
 -- ---------- Nachkauf atomar (alte Packung schliessen, neue mit Mahlgrad anlegen) ----------
 create or replace function public.nachkauf(p_bohne uuid, p_datum_typ text, p_datum date, p_preis numeric, p_gewicht int)

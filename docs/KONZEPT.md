@@ -43,6 +43,15 @@ Das Rezept schränkt die Tassenauswahl ein (Zuordnung Rezept → Tassen, eine da
 - "Gemacht" bei **Australisch**: Basis bleibt, der Offset der Bohne wird neu berechnet: `Offset = Basis − verwendeter Wert`.
 - Startwert einer neuen Packung = letzter Basis-Mahlgrad der letzten Packung **derselben** Bohne. Kein Ableiten aus "ähnlichen" Bohnen.
 
+### Shot-Log light (vorgezogen 2026-12-05)
+- "Gemacht" bleibt ein Tipp. Darunter ein zugeklapptes, freiwilliges "Details" mit Yield (g), Zeit (s), Geschmack und Notiz.
+- Yield, Zeit und Geschmack über horizontale Räder. Geschmack 7 Stufen: sehr sauer, sauer, leicht sauer, gut, leicht bitter, bitter, sehr bitter.
+- Ein Rad zählt erst als erfasst, wenn es gedreht oder angetippt wurde. Sonst bleibt der Wert leer, nichts wird erfunden.
+- Details lassen sich nachtragen (z. B. Geschmack nach dem Trinken): "Details nachtragen" nach Gemacht oder im Verlauf der Bohne.
+- Bohnen-Ansicht zeigt den Mahlgrad-Verlauf: Datum, Mahlgrad, Getränk/Stil, Packung, Röstalter, Details.
+- Ergebnis zeigt klein den letzten Bezug dieser Bohne (bevorzugt gleicher Stil).
+- Keine Pflicht, keine Erinnerung.
+
 ### Milch und Wasser
 Keine exakte Wissenschaft, Ziel: nicht viel zu viel Milch in der Kanne.
 
@@ -112,7 +121,7 @@ Quellen: [La Marzocco – Brew Ratios](https://home.lamarzoccousa.com/brew-ratio
 - `rezept`: id, name*, typ* (pur | milch | wasser), sieb* (single | doppel), schaumfaktor, schaum_anweisung, sortierung
   - Constraint: schaumfaktor Pflicht genau dann, wenn typ = milch
 - `rezept_tasse`: rezept_id*, tasse_id*, standard* (bool); PK (rezept_id, tasse_id); höchstens 1 Standard pro Rezept
-- `bezug` (Log): id, zeitpunkt*, packung_id*, rezept_id*, stil_id*, tasse_id, mahlgrad_verwendet* (numeric 2 Dez.)
+- `bezug` (Log): id, zeitpunkt*, packung_id*, rezept_id*, stil_id*, tasse_id, mahlgrad_verwendet* (numeric 2 Dez.), yield_g, zeit_s, geschmack (-3 sehr sauer .. 0 gut .. +3 sehr bitter), notiz (alle freiwillig, null = nicht erfasst)
 
 Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload clientseitig verkleinert.
 
@@ -127,7 +136,7 @@ Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload cli
 ## Erweiterungen
 
 **Priorisiert / im Hinterkopf**
-- **Shot-Log** (Bewertung "zu sauer / gut / zu bitter", Mahlgrad-Verlauf; Basis: `bezug.mahlgrad_verwendet`)
+- **Shot-Log** ausbauen (Basis seit 2026-12-05 vorhanden, siehe Shot-Log light), z. B. Auswertung oder Hinweise
 - **Röstalter-Hinweise**
 - **Verbrauchsstatistik:** Tassen/Woche (aus `bezug`) und CHF/Woche (aus Packungspreis und Kaufdatum)
 
