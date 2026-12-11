@@ -42,6 +42,10 @@ delete from app_zugang;
 
 Danach Schritt 2 wiederholen, Tag neu beschreiben und auf jedem Handy unter **Mehr > Daten** "Zugang entfernen" und die neue URL öffnen.
 
+## Update 2026-12-11: feste Rezepte
+
+Wer das Schema vor dem 2026-12-11 eingerichtet hat, führt einmal [`supabase/migration_2026-12-11_feste_rezepte.sql`](https://raw.githubusercontent.com/dubiornotdubi/coffee-recipes/main/supabase/migration_2026-12-11_feste_rezepte.sql) im SQL Editor aus. Sie ergänzt Verhältnis und Mindestfüllung pro Rezept, legt den Espresso Macchiato an und macht aus `rezept_tasse` eine Ausnahmetabelle (alte manuelle Zuordnungen ausser der Standardtasse werden gelöscht). Bis dahin rechnet die App mit den Startwerten, kann aber Tassen-Ausnahmen nicht speichern.
+
 ## Hinweise
 
 - Das Gratis-Projekt pausiert nach 7 Tagen ohne Nutzung. Dann zeigt die App "Keine Verbindung"; im Dashboard auf **Restore** klicken.

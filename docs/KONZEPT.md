@@ -2,7 +2,7 @@
 
 Private Web-App für den Haushalt (2 Personen). Aufruf über einen NFC-Tag an der Kaffeemaschine. Nach Auswahl von Bohne, Getränk, Stil und Tasse zeigt sie Mahlgrad, Dosis, Ziel-Yield und Milch- bzw. Wassermenge an. Dazu gehört eine gemeinsame Bohnen-Datenbank.
 
-Stand: 2026-12-05, Konzept final bis auf Rezept-Kalibrierung und Tassen-Erfassung. Noch kein Code.
+Stand: 2026-12-11 (feste Rezepte mit automatischer Tassenzuweisung).
 
 ## Setup (Hardware)
 
@@ -22,12 +22,25 @@ Stand: 2026-12-05, Konzept final bis auf Rezept-Kalibrierung und Tassen-Erfassun
 ### Ablauf in der App
 1. Bohne wählen (nur Bohnen mit aktiver Packung, als Fotos; zuletzt verwendete vorausgewählt)
 2. Getränk und Stil wählen (Italienisch / Australisch)
-3. Tasse wählen: nur die zum Rezept passenden Tassen, als Bilder, Standardtasse vorausgewählt
+3. Tasse wählen: nur die zum Rezept passenden Tassen (automatisch aus dem Volumen), als Bilder, Standardtasse vorausgewählt
 4. Ergebnis: Mahlgrad (mit **+/-**), Dosis, Ziel-Yield, Milch kalt + Schaum-Anweisung bzw. Heisswasser
 5. **"Gemacht"** loggt den Bezug und speichert den Mahlgrad (siehe unten)
 
-### Rezept bestimmt Tasse
-Das Rezept schränkt die Tassenauswahl ein (Zuordnung Rezept → Tassen, eine davon Standard). Die Tasse bestimmt nicht die Kaffeemenge, nur Milch bzw. Wasser.
+### Feste Rezepte, Tassen werden zugewiesen (geändert 2026-12-11)
+Jedes Rezept hat ein festes Verhältnis Espresso : kalte Milch bzw. Wasser und damit ein festes Volumen. Die Tasse bestimmt die Milchmenge nicht mehr. Welche Tassen zu einem Rezept passen, rechnet die App aus dem Tassenvolumen (bis Rand):
+
+```
+Y_ref       = Dosis(Sieb) x grösste Stil-Ratio            (Italienisch: 34 g doppel, 23 g single)
+Flüssig     = Y_ref x Verhältnis                          (kalte Milch bzw. Wasser, fix, auch bei Australisch)
+V_Rezept    = Y_ref + Flüssig x Schaumfaktor              (Schaumfaktor 1 bei Wasser)
+passt       = Mindestfüllung x V_Tasse <= V_Rezept <= Füllgrad x V_Tasse
+```
+
+- Obergrenze (Füllgrad, global 0.9) ist hart: Überlaufen lässt sich auch manuell nicht zulassen.
+- Untergrenze (Mindestfüllung pro Rezept) ist weich: pro Tasse manuell "zulassen" oder "ausblenden".
+- Standardtasse pro Rezept: automatisch die knappste passende Tasse, manuell überschreibbar.
+- Sehr grosse Tassen: Rezepte werden nicht hochskaliert. Passt keines, zeigt die App "zu gross für alle Getränke"; dann manuell zulassen oder ein eigenes Rezept anlegen (z. B. Americano lang).
+- Milch/Wasser bei Australisch: gleiche Menge wie Italienisch (entschieden 2026-12-11), das Getränk wird etwas kleiner und kräftiger.
 
 ### Stil und Yield
 - **Yield = Dosis x Ratio**, Ratio pro Stil gespeichert, Dosis aus `einstellungen` je nach Sieb.
@@ -53,27 +66,28 @@ Das Rezept schränkt die Tassenauswahl ein (Zuordnung Rezept → Tassen, eine da
 - Keine Pflicht, keine Erinnerung.
 
 ### Milch und Wasser
-Keine exakte Wissenschaft, Ziel: nicht viel zu viel Milch in der Kanne.
-
 ```
-Nutzvolumen  = Tassenvolumen (bis Rand) x Füllgrad      (Füllgrad global, z. B. 0.9)
-Milch_kalt   ≈ (Nutzvolumen − Yield) / Schaumfaktor + Rest (~15 ml, global)
-Heisswasser  = Nutzvolumen − Yield                     (nur Americano)
+Milch_kalt  = Y_ref x Verhältnis + Rest (~15 ml, global), auf 5 ml aufgerundet
+Heisswasser = Y_ref x Verhältnis, auf 5 ml gerundet
 ```
+Die frühere Formel "Nutzvolumen − Yield" entfällt (2026-12-11).
 
-Schaumfaktor pro Milchrezept, Startwerte siehe Tabelle unten.
+### Rezepte: feste Verhältnisse (recherchiert und freigegeben 2026-12-11)
+Verhältnis = kalte Milch bzw. Wasser pro Teil Espresso, bezogen auf Y_ref. Tassengrenzen bei Füllgrad 0.9. Details und Quellen: Vorschlag vom 2026-12-11 (Claude Doc).
 
-### Rezepte v1: Startwerte (Platzhalter, recherchiert 2026-12-05)
-Die Werte sind Startpunkte aus Fachquellen. Kalibriert wird im Alltag, jeweils ein Wert nach dem anderen.
+| Rezept | Sieb | Verhältnis | Schaumfaktor | Volumen (ml) | Tasse bis Rand (ml) | Mindestfüllung |
+|---|---|---|---|---|---|---|
+| Espresso | single | – | – | 23 | 26–92 | 0.25 |
+| Espresso Macchiato | single | 1 : 0.4 | 1.5 | 37 | 42–123 | 0.30 |
+| Doppio | doppel | – | – | 34 | 38–136 | 0.25 |
+| Cortado | doppel | 1 : 1 | 1.05 | 70 | 78–116 | 0.60 |
+| Flat White | doppel | 1 : 3 | 1.1 | 146 | 163–243 | 0.60 |
+| Cappuccino | doppel | 1 : 2.5 | 1.35 | 149 | 166–248 | 0.60 |
+| Americano | doppel | 1 : 4 (Wasser) | – | 170 | 189–283 | 0.60 |
 
-| Rezept | Sieb | Tasse bis Rand (Vorschlag) | Schaumfaktor | Bemerkung |
-|---|---|---|---|---|
-| Espresso | single (11.5 g) | 60–90 ml | – | Yield ital. 23 g / austr. 15 g |
-| Doppio | doppel (17 g) | 80–120 ml | – | Yield ital. 34 g / austr. 22 g |
-| Cortado | doppel | 75–90 ml | 1.05 | Milch ca. 1:1 zum Espresso, kaum Schaum. Bei 80 ml: ca. 38 ml Milch in der Tasse auf 34 g (ital.) |
-| Flat White | doppel | 150–180 ml | 1.1 | dünne Mikroschaumschicht (ca. 5 mm) |
-| Cappuccino | doppel | 150–180 ml | 1.35 | Schaum mind. ca. 1 cm |
-| Americano | doppel | 200–250 ml | – | Wasser = Nutzvolumen − Yield, ergibt ca. 1:3 bis 1:5 |
+Quellen Macchiato und Verhältnisse: [La Marzocco – Espresso Drinks](https://home.lamarzoccousa.com/the-beginners-guide-to-espresso-drinks-2/), [Barista Hustle – Cappuccino](https://baristahustle.com/glossary/cappuccino), [Perfect Daily Grind 2026](https://perfectdailygrind.com/2026/07/standardise-size-of-coffee-milk-drinks-flat-white/), [Coffee Hero](https://coffeehero.com.au/blogs/news/cortado-vs-flat-white-size-ratio-taste-compared), [CoffeeGeek – Macchiato](https://coffeegeek.com/guides/howtos/modern-macchiato-how-to/), [CoffeeGeek – Americano](https://www.coffeegeek.com/guides/americano), [Wikipedia – Caffè macchiato](https://en.wikipedia.org/wiki/Caff%C3%A8_macchiato). Schaumfaktoren sind Schätzwerte.
+
+#### Startwerte vom 2026-12-05 (Hintergrund)
 
 Stil-Ratios: Italienisch 1:2.0, Australisch 1:1.3.
 
@@ -118,9 +132,9 @@ Quellen: [La Marzocco – Brew Ratios](https://home.lamarzoccousa.com/brew-ratio
   - Constraint: höchstens 1 aktive Packung pro Bohne (partieller Unique-Index auf bohne_id WHERE aktiv)
   - Constraint: datum ist NULL genau dann, wenn datum_typ = unbekannt
 - `tasse`: id, name, foto_pfad*, volumen_ml* (bis Rand)
-- `rezept`: id, name*, typ* (pur | milch | wasser), sieb* (single | doppel), schaumfaktor, schaum_anweisung, sortierung
-  - Constraint: schaumfaktor Pflicht genau dann, wenn typ = milch
-- `rezept_tasse`: rezept_id*, tasse_id*, standard* (bool); PK (rezept_id, tasse_id); höchstens 1 Standard pro Rezept
+- `rezept`: id, name*, typ* (pur | milch | wasser), sieb* (single | doppel), schaumfaktor, verhaeltnis, min_fuellung* (default 0.6), schaum_anweisung, sortierung
+  - Constraint: schaumfaktor Pflicht genau dann, wenn typ = milch; verhaeltnis Pflicht genau dann, wenn typ = milch oder wasser
+- `rezept_tasse` (nur Ausnahmen zur automatischen Zuweisung): rezept_id*, tasse_id*, modus (zulassen | ausblenden | null), standard* (bool); PK (rezept_id, tasse_id); höchstens 1 Standard pro Rezept
 - `bezug` (Log): id, zeitpunkt*, packung_id*, rezept_id*, stil_id*, tasse_id, mahlgrad_verwendet* (numeric 2 Dez.), yield_g, zeit_s, geschmack (-3 sehr sauer .. 0 gut .. +3 sehr bitter), notiz (alle freiwillig, null = nicht erfasst)
 
 Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload clientseitig verkleinert.
@@ -148,7 +162,7 @@ Fotos: privater Storage-Bucket, Zugriff über signierte URLs, vor dem Upload cli
 ## Offene Punkte
 
 1. **Rezept-Kalibrierung im Alltag:** Startwerte stehen (siehe Tabelle), Schaum-Anweisungen fehlen noch.
-2. **Tassen erfassen** (in der App): Foto, Volumen bis Rand, Zuordnung zu Rezepten.
+2. **Tassen erfassen** (in der App): Foto, Volumen bis Rand; die Zuordnung zu Rezepten ergibt sich automatisch.
 3. Single-Sieb-Dosis in der Praxis bestätigen (Start 11.5 g, in `einstellungen` änderbar).
 
 ## Vorgehen

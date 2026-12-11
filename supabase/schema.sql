@@ -1,4 +1,4 @@
--- Kaffee-Rechner: Supabase-Schema (Entwurf v0, 2026-12-05)
+-- Kaffee-Rechner: Supabase-Schema (v1, 2026-12-11: feste Rezepte, automatische Tassenzuweisung)
 -- Einmal komplett im Supabase SQL Editor ausfuehren (Anleitung: SUPABASE.md).
 -- Keine Geheimnisse in dieser Datei: das Token steht nur als SHA-256-Hash in der DB
 -- und wird separat gesetzt (siehe ganz unten).
@@ -79,12 +79,20 @@ create table rezept (
   schaumfaktor numeric(3,2) check (schaumfaktor is null or schaumfaktor >= 1),
   schaum_anweisung text,
   sortierung int not null default 0,
-  check ((schaumfaktor is not null) = (typ = 'milch'))
+  -- kalte Milch bzw. Wasser pro Teil Espresso, bezogen auf den Referenz-Yield (groesste Stil-Ratio)
+  verhaeltnis numeric(3,1) check (verhaeltnis is null or verhaeltnis > 0),
+  -- Mindestfuellung der Tasse (bis Rand); darunter keine automatische Zuweisung
+  min_fuellung numeric(3,2) not null default 0.6 check (min_fuellung between 0 and 1),
+  check ((schaumfaktor is not null) = (typ = 'milch')),
+  check ((verhaeltnis is not null) = (typ in ('milch','wasser')))
 );
 
+-- Zuweisung Tasse/Rezept rechnet die App aus dem Volumen. Hier stehen nur Ausnahmen:
+-- modus zulassen (unter Mindestfuellung trotzdem) | ausblenden | null, plus Wunsch-Standardtasse.
 create table rezept_tasse (
   rezept_id uuid not null references rezept(id) on delete cascade,
   tasse_id uuid not null references tasse(id) on delete cascade,
+  modus text check (modus is null or modus in ('zulassen','ausblenden')),
   standard boolean not null default false,
   primary key (rezept_id, tasse_id)
 );
@@ -131,13 +139,14 @@ create policy fotos_loeschen on storage.objects for delete to anon using (bucket
 -- ---------- Startdaten ----------
 insert into einstellungen default values;
 insert into stil (name, yield_ratio, offset_aktiv) values ('Italienisch', 2.0, false), ('Australisch', 1.3, true);
-insert into rezept (name, typ, sieb, schaumfaktor, schaum_anweisung, sortierung) values
-  ('Espresso','pur','single',null,null,1),
-  ('Doppio','pur','doppel',null,null,2),
-  ('Cortado','milch','doppel',1.05,'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',3),
-  ('Flat White','milch','doppel',1.10,'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',4),
-  ('Cappuccino','milch','doppel',1.35,'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',5),
-  ('Americano','wasser','doppel',null,null,6);
+insert into rezept (name, typ, sieb, schaumfaktor, verhaeltnis, min_fuellung, schaum_anweisung, sortierung) values
+  ('Espresso','pur','single',null,null,0.25,null,1),
+  ('Espresso Macchiato','milch','single',1.50,0.4,0.30,'Nur Schaum: kleine Menge aufschäumen, 1-2 Löffel Schaum auf den Espresso.',2),
+  ('Doppio','pur','doppel',null,null,0.25,null,3),
+  ('Cortado','milch','doppel',1.05,1.0,0.60,'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',4),
+  ('Flat White','milch','doppel',1.10,3.0,0.60,'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',5),
+  ('Cappuccino','milch','doppel',1.35,2.5,0.60,'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',6),
+  ('Americano','wasser','doppel',null,4.0,0.60,null,7);
 
 -- ---------- Token ----------
 -- Wird NICHT hier gesetzt, damit es nie ins Repo gelangt. Siehe SUPABASE.md, Schritt 2.

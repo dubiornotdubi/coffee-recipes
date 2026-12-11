@@ -100,7 +100,7 @@ details.det{margin-top:16px}details.det summary{cursor:pointer;font:500 12px var
 .last{font:13px var(--mono);color:var(--mut);margin:4px 0 6px}
 .hist{display:grid;border-top:1px solid var(--line)}.hist button{display:block;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:8px 2px;color:inherit;font:inherit;cursor:pointer}.hist b{font-family:var(--mono)}.hist small{display:block;color:var(--mut);font-size:13px}
 .banner{background:var(--card);padding:8px 12px;font-size:14px;margin-bottom:8px}
-td select{min-width:104px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;white-space:nowrap;font-family:var(--mono)}
+td select{min-width:104px}.rtab input,.rtab select{padding:6px 4px;min-width:0;width:100%}.rtab td[colspan] input{padding:8px 10px}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;white-space:nowrap;font-family:var(--mono)}
 </style>
 </head>
 <body>
@@ -138,22 +138,46 @@ const roestInfo=p=>!p?'':p.datum_typ==='roestdatum'?`geröstet vor ${daysSince(p
 const phBean=(name,hue)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${hue} 35% 82%)"/><ellipse cx="50" cy="52" rx="24" ry="32" fill="hsl(${hue} 45% 26%)" transform="rotate(25 50 52)"/><path d="M40 26 Q58 52 44 80" stroke="hsl(${hue} 30% 70%)" stroke-width="4" fill="none" transform="rotate(25 50 52)"/><text x="50" y="96" font-family="sans-serif" font-size="11" text-anchor="middle" fill="hsl(${hue} 45% 22%)">${name}</text></svg>`);
 const phCup=(vol,hue)=>{const h=18+vol/6,w=26+vol/9;return 'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="hsl(${hue} 30% 88%)"/><path d="M${50-w/2} ${78-h} h${w} l-4 ${h} h${-w+8} z" fill="hsl(${hue} 40% 45%)"/><path d="M${50+w/2-2} ${82-h*0.8} q12 2 0 ${h*0.5}" stroke="hsl(${hue} 40% 45%)" stroke-width="4" fill="none"/><ellipse cx="50" cy="84" rx="${w/2+10}" ry="4" fill="hsl(${hue} 20% 70%)"/><text x="50" y="18" font-family="sans-serif" font-size="12" text-anchor="middle" fill="hsl(${hue} 40% 25%)">${vol} ml</text></svg>`)};
 
+/* ============ Rezept-Startwerte (Konzept 2026-12-11) ============
+   verh = kalte Milch bzw. Wasser pro Teil Espresso, bezogen auf den Referenz-Yield (grösste Stil-Ratio).
+   minf = Mindestfüllung der Tasse (bis Rand), darunter wird die Tasse nicht automatisch zugewiesen. */
+const REZ_DEF={
+  'Espresso':{typ:'pur',sieb:'single',sf:null,verh:null,minf:0.25,anw:'',s:1},
+  'Espresso Macchiato':{typ:'milch',sieb:'single',sf:1.5,verh:0.4,minf:0.3,anw:'Nur Schaum: kleine Menge aufschäumen, 1-2 Löffel Schaum auf den Espresso.',s:2},
+  'Doppio':{typ:'pur',sieb:'doppel',sf:null,verh:null,minf:0.25,anw:'',s:3},
+  'Cortado':{typ:'milch',sieb:'doppel',sf:1.05,verh:1,minf:0.6,anw:'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',s:4},
+  'Flat White':{typ:'milch',sieb:'doppel',sf:1.1,verh:3,minf:0.6,anw:'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',s:5},
+  'Cappuccino':{typ:'milch',sieb:'doppel',sf:1.35,verh:2.5,minf:0.6,anw:'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',s:6},
+  'Americano':{typ:'wasser',sieb:'doppel',sf:null,verh:4,minf:0.6,anw:'',s:7}};
+/* Ergänzt fehlende Felder (alte lokale Daten oder Supabase vor der Migration) */
+function normRezepte(){
+  S.rezept.forEach(r=>{const d=REZ_DEF[r.name];
+    if(r.verhaeltnis===undefined)r.verhaeltnis=r.typ==='pur'?null:(d?d.verh:1);
+    if(r.min_fuellung===undefined||r.min_fuellung===null)r.min_fuellung=d?d.minf:(r.typ==='pur'?0.25:0.6);});
+  S.rezept_tasse.forEach(l=>{if(l.modus===undefined)l.modus=null});
+}
+function migriereV3(){
+  normRezepte();
+  if(!S.rezept.find(r=>r.name==='Espresso Macchiato')){const d=REZ_DEF['Espresso Macchiato'];
+    S.rezept.push({id:uid(),name:'Espresso Macchiato',typ:d.typ,sieb:d.sieb,schaumfaktor:d.sf,verhaeltnis:d.verh,min_fuellung:d.minf,schaum_anweisung:d.anw,sortierung:d.s});}
+  S.rezept.forEach(r=>{const d=REZ_DEF[r.name];if(d)r.sortierung=d.s;if(r.name==='Cappuccino'&&r.verhaeltnis===1)r.verhaeltnis=2.5;});
+  /* alte manuelle Zuordnungen entfallen, nur die Standardtasse bleibt als Wunsch erhalten */
+  S.rezept_tasse=S.rezept_tasse.filter(l=>l.standard).map(l=>({rezept_id:l.rezept_id,tasse_id:l.tasse_id,modus:null,standard:true}));
+  S.v=3;
+}
+
 /* ============ Beispieldaten ============ */
 function seed(){
-  const R=(name,typ,sieb,sf,anw,s)=>({id:uid(),name,typ,sieb,schaumfaktor:sf,schaum_anweisung:anw,sortierung:s});
-  const rez=[R('Espresso','pur','single',null,'',1),R('Doppio','pur','doppel',null,'',2),
-    R('Cortado','milch','doppel',1.05,'Kaum Luft ziehen, nur erwärmen (ca. 60 °C).',3),
-    R('Flat White','milch','doppel',1.1,'Kurz Luft ziehen (1-2 s), feiner Mikroschaum, ca. 5 mm.',4),
-    R('Cappuccino','milch','doppel',1.35,'Länger Luft ziehen (3-5 s), Schaum mind. ca. 1 cm.',5),
-    R('Americano','wasser','doppel',null,'',6)];
+  const rez=Object.entries(REZ_DEF).map(([name,d])=>({id:uid(),name,typ:d.typ,sieb:d.sieb,schaumfaktor:d.sf,verhaeltnis:d.verh,min_fuellung:d.minf,schaum_anweisung:d.anw,sortierung:d.s}));
   const T=(name,vol,hue)=>({id:uid(),name,volumen_ml:vol,foto_pfad:phCup(vol,hue)});
   const tas=[T('Espressotasse',80,20),T('Glas klein',110,200),T('Tasse weiss',170,35),T('Tasse blau',180,215),T('Becher',250,10),T('Glas Cortado',80,190)];
-  const map={Espresso:[[0,1]],Doppio:[[0,0],[1,1]],Cortado:[[5,1]],'Flat White':[[2,1],[3,0]],Cappuccino:[[3,1],[2,0]],Americano:[[4,1]]};
-  const rt=[];rez.forEach(r=>map[r.name].forEach(([i,s])=>rt.push({rezept_id:r.id,tasse_id:tas[i].id,standard:!!s})));
+  /* Zuweisung läuft automatisch; hier nur Beispiel-Ausnahmen */
+  const rid=n=>rez.find(r=>r.name===n).id;
+  const rt=[['Cortado',0],['Espresso',5],['Espresso Macchiato',5]].map(([n,i])=>({rezept_id:rid(n),tasse_id:tas[i].id,modus:'ausblenden',standard:false}));
   const b1={id:uid(),name:'Beispiel Hausmischung',foto_pfad:phBean('Hausmischung',28),ristretto_offset:1.0,roester:'Beispielrösterei',herkunft:'Brasilien / Indien',prozess:'',roestgrad:'mittel-dunkel',notizen:'',shop_link:'',erstellt_am:today()};
   const b2={id:uid(),name:'Beispiel Äthiopien',foto_pfad:phBean('Äthiopien',90),ristretto_offset:1.5,roester:'',herkunft:'Äthiopien',prozess:'gewaschen',roestgrad:'hell',notizen:'',shop_link:'',erstellt_am:today()};
   const d=new Date();d.setDate(d.getDate()-12);const rd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
-  return {v:2,
+  return {v:3,
     einstellungen:{fuellgrad:0.9,milch_rest_ml:15,mahlgrad_schritt:0.25,dosis_single_g:11.5,dosis_doppel_g:17},
     stil:[{id:uid(),name:'Italienisch',yield_ratio:2.0,offset_aktiv:false},{id:uid(),name:'Australisch',yield_ratio:1.3,offset_aktiv:true}],
     bohne:[b1,b2],
@@ -167,7 +191,7 @@ function seed(){
 const KEY='kaffee-rechner-v1';
 let S,persist=true;
 const DB={
-  async load(){try{const raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):seed();}catch(e){persist=false;S=seed();}if(!S.ui)S.ui={};if(S.v===1){if(S.einstellungen.mahlgrad_schritt===0.5)S.einstellungen.mahlgrad_schritt=0.25;S.v=2;}await DB.save();},
+  async load(){try{const raw=localStorage.getItem(KEY);S=raw?JSON.parse(raw):seed();}catch(e){persist=false;S=seed();}if(!S.ui)S.ui={};if(S.v===1){if(S.einstellungen.mahlgrad_schritt===0.5)S.einstellungen.mahlgrad_schritt=0.25;S.v=2;}if(S.v===2)migriereV3();normRezepte();await DB.save();},
   async save(){if(!persist)return;try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){persist=false;toast('Speichern im Browser fehlgeschlagen (Speicher voll?)');}},
   all(t){return S[t]},
   get(t,id){return S[t].find(x=>x.id===id)},
@@ -202,9 +226,10 @@ const Remote={
   async load(){
     sb=window.supabase.createClient(CFG.url,CFG.key,{global:{headers:{'x-kaffee-token':TOKEN}},auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
     const res=await Promise.all(TABLES.map(t=>{let q=sb.from(t).select('*');if(t==='bezug')q=q.order('zeitpunkt');return q}));
-    S={v:2,ui:{}};TABLES.forEach((t,i)=>{S[t]=chk(res[i])});
+    S={v:3,ui:{}};TABLES.forEach((t,i)=>{S[t]=chk(res[i])});
     S.einstellungen=S.einstellungen[0];
     if(!S.einstellungen)throw new Error('TOKEN');
+    normRezepte();
     await fotosSignieren();
   },
   async save(){},
@@ -227,7 +252,24 @@ if(REMOTE)Object.assign(DB,Remote);
 const aktivePackung=bid=>S.packung.find(p=>p.bohne_id===bid&&p.aktiv);
 const letztePackung=bid=>S.packung.filter(p=>p.bohne_id===bid).sort((a,b)=>(b.kaufdatum||'').localeCompare(a.kaufdatum||''))[0];
 const rezepte=()=>[...S.rezept].sort((a,b)=>a.sortierung-b.sortierung);
-const tassenFuer=rid=>S.rezept_tasse.filter(l=>l.rezept_id===rid).map(l=>({...DB.get('tasse',l.tasse_id),standard:l.standard})).filter(t=>t.id);
+/* Feste Rezepte: Volumen folgt aus Referenz-Yield (grösste Stil-Ratio) und Verhältnis */
+const dosisFuer=r=>r.sieb==='single'?S.einstellungen.dosis_single_g:S.einstellungen.dosis_doppel_g;
+const refYield=r=>dosisFuer(r)*(S.stil.length?Math.max(...S.stil.map(s=>s.yield_ratio)):2);
+const fluessigMl=r=>r.typ==='pur'?0:refYield(r)*(r.verhaeltnis||0);
+const schaum=r=>r.typ==='milch'?(r.schaumfaktor||1):1;
+const rezVolumen=r=>refYield(r)+fluessigMl(r)*schaum(r);
+/* hart: läuft nicht über (Füllgrad). auto: zusätzlich mindestens Mindestfüllung. */
+function fuellInfo(r,vol){const fill=vol>0?rezVolumen(r)/vol:Infinity;const hart=fill<=S.einstellungen.fuellgrad+1e-9;return {fill,hart,auto:hart&&fill>=(r.min_fuellung||0)-1e-9}}
+const ausnahme=(rid,tid)=>S.rezept_tasse.find(l=>l.rezept_id===rid&&l.tasse_id===tid);
+function passung(r,t){const i=fuellInfo(r,t.volumen_ml),l=ausnahme(r.id,t.id),modus=l?.modus||null;
+  return {...i,modus,ok:i.hart&&(modus==='zulassen'||(i.auto&&modus!=='ausblenden'))}}
+function tassenFuer(rid){
+  const r=DB.get('rezept',rid);if(!r)return [];
+  const ts=S.tasse.map(t=>({...t,fill:passung(r,t).fill,ok:passung(r,t).ok})).filter(t=>t.ok).sort((a,b)=>a.volumen_ml-b.volumen_ml);
+  const std=ts.find(t=>ausnahme(rid,t.id)?.standard)||ts.reduce((b,t)=>!b||t.fill>b.fill?t:b,null);
+  return ts.map(t=>({...t,standard:!!std&&t.id===std.id}));
+}
+const pct=f=>Math.round(f*100)+' %';
 
 function berechne({bohne,packung,rezept,stil,tasse,adj}){
   const E=S.einstellungen;
@@ -236,13 +278,13 @@ function berechne({bohne,packung,rezept,stil,tasse,adj}){
   const basis=packung.mahlgrad;
   const vorschlag=r2(basis-(stil.offset_aktiv?bohne.ristretto_offset:0));
   const mahlgrad=r2(vorschlag+adj);
-  const out={dosis,yieldG,basis,vorschlag,mahlgrad,milch:null,wasser:null,hinweis:''};
-  if(tasse&&rezept.typ!=='pur'){
-    const nutz=tasse.volumen_ml*E.fuellgrad;const rest=nutz-yieldG;
-    if(rest<=0)out.hinweis='Die Tasse ist für diesen Bezug zu klein.';
-    else if(rezept.typ==='milch')out.milch=Math.ceil((rest/rezept.schaumfaktor+E.milch_rest_ml)/5)*5;
-    else out.wasser=Math.round(rest/5)*5;
-  }
+  const out={dosis,yieldG,basis,vorschlag,mahlgrad,milch:null,wasser:null,getraenk:null,hinweis:''};
+  /* Milch bzw. Wasser fest aus dem Referenz-Yield, unabhängig von Stil und Tasse */
+  const fl=fluessigMl(rezept);
+  if(rezept.typ==='milch')out.milch=Math.ceil((fl+E.milch_rest_ml)/5)*5;
+  else if(rezept.typ==='wasser')out.wasser=Math.round(fl/5)*5;
+  if(rezept.typ!=='pur')out.getraenk=Math.round(yieldG+fl*schaum(rezept));
+  if(tasse&&out.getraenk&&out.getraenk>tasse.volumen_ml*E.fuellgrad)out.hinweis='Das Getränk ist für diese Tasse zu gross.';
   return out;
 }
 
@@ -348,8 +390,8 @@ function vBruehen(){
   h+=`<h2>Getränk</h2><div class="grid">${rezepte().map(r=>`<button class="chip" data-rezept="${esc(r.id)}" aria-pressed="${r.id===U.rezept}">${esc(r.name)}</button>`).join('')}</div>`;
   h+=`<h2>Stil</h2><div class="seg">${S.stil.map(s=>`<button class="chip" data-stil="${esc(s.id)}" aria-pressed="${s.id===U.stil}">${esc(s.name)} <span class="num">1:${esc(s.yield_ratio)}</span></button>`).join('')}</div>`;
   if(rez&&rez.typ!=='pur'||ts.length>1){
-    h+=`<h2>Tasse</h2>`+(ts.length?`<div class="row">${ts.map(t=>`<button class="pick" data-tasse="${esc(t.id)}" aria-pressed="${t.id===U.tasse}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><b>${esc(t.name||'Tasse')}</b><small>${esc(t.volumen_ml)} ml${t.standard?' · Standard':''}</small></button>`).join('')}</div>`
-      :`<p class="mut">Diesem Getränk ist keine Tasse zugeordnet (Tassen &gt; Tasse bearbeiten).</p>`);
+    h+=`<h2>Tasse</h2>`+(ts.length?`<div class="row">${ts.map(t=>`<button class="pick" data-tasse="${esc(t.id)}" aria-pressed="${t.id===U.tasse}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><b>${esc(t.name||'Tasse')}</b><small>${esc(t.volumen_ml)} ml · ${pct(t.fill)}${t.standard?' · Std.':''}</small></button>`).join('')}</div>`
+      :`<p class="mut">Keine Tasse passt zu diesem Getränk (ca. ${Math.round(rezVolumen(rez))} ml). Tassen &gt; Tasse bearbeiten.</p>`);
   }
   if(bohne&&rez&&stil){
     const pk=aktivePackung(bohne.id);
@@ -360,7 +402,7 @@ function vBruehen(){
       return `<div class="last">Letztes Mal (${esc(lr?.name||'')}${ls&&ls.id!==stil.id?', '+esc(ls.name):''}): ${esc(fg(lz.mahlgrad_verwendet))}${dt?', '+esc(dt):''}</div>`})()}
     ${U.adj?`<div class="lab" style="text-align:center;margin:-6px 0 10px">Vorschlag ${fg(r.vorschlag)}, angepasst ${U.adj>0?'+':''}${fg(U.adj)}</div>`:''}
     <div class="kv"><div><span class="lab">Dosis (${rez.sieb==='single'?'Single':'Doppel'})</span><b>${f1(r.dosis)} g</b></div><div><span class="lab">Ziel-Yield</span><b>${r.yieldG} g</b></div>
-    ${r.milch!=null?`<div><span class="lab">Milch kalt</span><b>${r.milch} ml</b></div>`:''}${r.wasser!=null?`<div><span class="lab">Heisswasser</span><b>${r.wasser} ml</b></div>`:''}</div>
+    ${r.milch!=null?`<div><span class="lab">Milch kalt</span><b>${r.milch} ml</b></div>`:''}${r.wasser!=null?`<div><span class="lab">Heisswasser</span><b>${r.wasser} ml</b></div>`:''}${r.getraenk!=null?`<div><span class="lab">Getränk ca.</span><b>${r.getraenk} ml</b></div>`:''}</div>
     ${r.hinweis?`<p class="note"><b>${esc(r.hinweis)}</b></p>`:''}${rez.typ==='milch'&&rez.schaum_anweisung?`<p class="note">${esc(rez.schaum_anweisung)}</p>`:''}
     <div class="stampw"><button class="big" id="done">Gemacht</button></div>
     ${U.lastBezug&&DB.get('bezug',U.lastBezug)?`<p class="note" style="text-align:center">Gespeichert um ${esc(wann(DB.get('bezug',U.lastBezug).zeitpunkt).split(' ')[1])}. <button class="btn" data-editbezug="${esc(U.lastBezug)}" style="min-height:40px;padding:4px 12px;margin-left:6px;color:var(--ink)">Details nachtragen</button></p>`:''}</section>
@@ -431,26 +473,48 @@ function sheetBohne(id){
 }
 
 /* ============ Ansicht: Tassen ============ */
+function tassenStatus(t){
+  const rs=rezepte(),ok=rs.filter(r=>passung(r,t).ok);
+  if(ok.length)return ok.map(r=>r.name+(tassenFuer(r.id).find(x=>x.id===t.id)?.standard?' (Std.)':'')).join(', ');
+  if(rs.every(r=>!fuellInfo(r,t.volumen_ml).hart))return 'zu klein für alle Getränke';
+  if(rs.some(r=>fuellInfo(r,t.volumen_ml).auto))return 'keinem Getränk zugeordnet';
+  return 'zu gross für alle Getränke (manuell zulassen möglich)';
+}
 function vTassen(){
-  return `<h1>Tassen</h1><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newTasse">Neue Tasse</button></div><div class="list">${S.tasse.map(t=>{const rs=S.rezept_tasse.filter(l=>l.tasse_id===t.id).map(l=>{const r=DB.get('rezept',l.rezept_id);return r?r.name+(l.standard?' (Std.)':''):''}).filter(Boolean);
-    return `<button class="item" data-edittasse="${esc(t.id)}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><div><b>${esc(t.name||'Tasse')} · ${esc(t.volumen_ml)} ml</b><small>${esc(rs.join(', ')||'keinem Getränk zugeordnet')}</small></div></button>`}).join('')||'<p class="mut">Noch keine Tassen.</p>'}</div>`;
+  return `<h1>Tassen</h1><p class="mut">Die Zuordnung zu den Getränken ergibt sich aus dem Volumen. Ausnahmen pro Tasse unter Bearbeiten.</p><div class="bar" style="margin:0 0 12px"><button class="btn pri" id="newTasse">Neue Tasse</button></div><div class="list">${[...S.tasse].sort((a,b)=>a.volumen_ml-b.volumen_ml).map(t=>
+    `<button class="item" data-edittasse="${esc(t.id)}"><img alt="" src="${esc(fotoUrl(t.foto_pfad))}"><div><b>${esc(t.name||'Tasse')} · ${esc(t.volumen_ml)} ml</b><small>${esc(tassenStatus(t))}</small></div></button>`).join('')||'<p class="mut">Noch keine Tassen.</p>'}</div>`;
 }
 function sheetTasse(id){
   const t=id?DB.get('tasse',id):{};
-  const links=id?S.rezept_tasse.filter(l=>l.tasse_id===id):[];
+  /* wahl[rid].use: undefined = automatisch, true/false = manuell; std = Standardtasse für dieses Getränk */
+  const wahl={};rezepte().forEach(r=>{const l=id&&ausnahme(r.id,id);wahl[r.id]={use:l?.modus==='zulassen'?true:l?.modus==='ausblenden'?false:undefined,std:!!l?.standard}});
   const h=`<h1>${id?'Tasse bearbeiten':'Neue Tasse'}</h1><label>Name</label><input id="tName" value="${esc(t.name||'')}">${fotoFeld('tFoto',t.foto_pfad)}
   <label>Volumen bis Rand (ml) *</label><input id="tVol" inputmode="numeric" value="${esc(t.volumen_ml??'')}">
-  <h2>Passt zu</h2><p class="mut">Standard = vorausgewählt bei diesem Getränk. Pro Getränk gibt es nur eine Standardtasse.</p>
-  <table>${rezepte().map(r=>{const l=links.find(x=>x.rezept_id===r.id);return `<tr><td>${esc(r.name)}</td><td><label style="margin:0;font-weight:400"><input type="checkbox" style="width:auto;min-height:0" data-rt="${esc(r.id)}" ${l?'checked':''}> passt</label></td><td><label style="margin:0;font-weight:400"><input type="checkbox" style="width:auto;min-height:0" data-std="${esc(r.id)}" ${l?.standard?'checked':''}> Standard</label></td></tr>`}).join('')}</table>
+  <h2>Passende Getränke</h2><p class="mut">Automatisch: das Getränk füllt die Tasse höchstens bis ${pct(S.einstellungen.fuellgrad)} und mindestens bis zur Mindestfüllung des Rezepts. Haken ändern = Ausnahme. Standard ohne Haken: die knappste passende Tasse.</p>
+  <div id="rtTab"></div>
   <p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveT">Speichern</button><button class="btn" data-close>Abbrechen</button>${id?`<button class="btn warn" id="delT">Löschen</button>`:''}</div>`;
   openSheet(h);bindFoto('tFoto');
+  const cb='style="width:auto;min-height:0"';
+  const zeile=(r,vol)=>{const i=fuellInfo(r,vol),w=wahl[r.id],use=i.hart&&(w.use??i.auto);
+    const st=!vol?'':!i.hart?'läuft über':i.auto?(w.use===false?'ausgeblendet':'passt'):(w.use?'zugelassen':`zu gross (min. ${pct(r.min_fuellung)})`);
+    return `<tr><td>${esc(r.name)}<br><small class="mut">${Math.round(rezVolumen(r))} ml</small></td><td class="n">${vol?pct(i.fill):'–'}</td><td>${st}</td>
+    <td><label style="margin:0;font-weight:400"><input type="checkbox" ${cb} data-rt="${esc(r.id)}" ${use?'checked':''} ${i.hart?'':'disabled'}> nutzen</label></td>
+    <td><label style="margin:0;font-weight:400"><input type="checkbox" ${cb} data-std="${esc(r.id)}" ${use&&w.std?'checked':''} ${use?'':'disabled'}> Std.</label></td></tr>`};
+  const tab=()=>{const vol=num($('#tVol').value)||0;$('#rtTab').innerHTML=`<table><tr><th>Getränk</th><th class="n">Füllung</th><th></th><th></th><th></th></tr>${rezepte().map(r=>zeile(r,vol)).join('')}</table>`;};
+  tab();$('#tVol').addEventListener('input',tab);
+  $('#rtTab').addEventListener('change',e=>{const c=e.target,vol=num($('#tVol').value)||0;
+    if(c.dataset.rt){const r=DB.get('rezept',c.dataset.rt),i=fuellInfo(r,vol);wahl[r.id].use=c.checked===i.auto?undefined:c.checked;if(!c.checked)wahl[r.id].std=false;}
+    if(c.dataset.std)wahl[c.dataset.std].std=c.checked;tab();});
   const err=m=>{$('#err').textContent=m};
   $('#saveT').onclick=async()=>{const vol=num($('#tVol').value),foto=$('#tFotoVal').value;
     if(!foto)return err('Foto fehlt.');if(!vol||vol<20)return err('Volumen fehlt oder ist unplausibel.');
     const row={name:$('#tName').value.trim(),foto_pfad:foto,volumen_ml:Math.round(vol)};
     const tid=id?(await DB.update('tasse',id,row),id):(await DB.insert('tasse',row)).id;
-    const nl=[];document.querySelectorAll('[data-rt]').forEach(c=>{if(!c.checked)return;const rid=c.dataset.rt;const std=document.querySelector(`[data-std="${rid}"]`).checked;
-      if(std)S.rezept_tasse.forEach(l=>{if(l.rezept_id===rid)l.standard=false});nl.push({rezept_id:rid,tasse_id:tid,standard:std});});
+    const nl=[];rezepte().forEach(r=>{const i=fuellInfo(r,row.volumen_ml),w=wahl[r.id];
+      const modus=!i.hart||w.use===undefined||w.use===i.auto?null:(w.use?'zulassen':'ausblenden');
+      const std=w.std&&i.hart&&(w.use??i.auto);
+      if(std)S.rezept_tasse.forEach(l=>{if(l.rezept_id===r.id)l.standard=false});
+      if(modus||std)nl.push({rezept_id:r.id,tasse_id:tid,modus,standard:!!std});});
     await DB.setRezeptTassen(tid,nl);closeSheet();toast('Tasse gespeichert');};
   if($('#delT'))confirmBtn($('#delT'),'Wirklich löschen?',async()=>{await DB.setRezeptTassen(id,[]);await DB.remove('tasse',id);closeSheet();toast('Tasse gelöscht');});
 }
@@ -462,7 +526,7 @@ function vMehr(){
   const log=[...S.bezug].reverse().slice(0,30);
   return `<h1>Mehr</h1><h2>Einstellungen</h2><div class="two">${fld('dosis_doppel_g','Dosis Doppelsieb g')}${fld('dosis_single_g','Dosis Single-Sieb g')}${fld('fuellgrad','Füllgrad Tasse (0-1)')}${fld('milch_rest_ml','Milch-Rest ml')}${fld('mahlgrad_schritt','Mahlgrad-Schritt')}</div>
   <h2>Stile</h2><div class="two">${S.stil.map(s=>`<div><label>${esc(s.name)} Ratio 1:</label><input data-stilr="${esc(s.id)}" inputmode="decimal" value="${esc(s.yield_ratio)}"></div>`).join('')}</div>
-  <h2>Rezepte</h2><table><tr><th>Getränk</th><th>Sieb</th><th>Schaumfaktor</th></tr>${rezepte().map(r=>`<tr><td>${esc(r.name)}</td><td><select data-sieb="${esc(r.id)}"><option value="single" ${r.sieb==='single'?'selected':''}>single</option><option value="doppel" ${r.sieb==='doppel'?'selected':''}>doppel</option></select></td><td>${r.typ==='milch'?`<input data-sf="${esc(r.id)}" inputmode="decimal" value="${esc(r.schaumfaktor)}">`:'<span class="mut">-</span>'}</td></tr>${r.typ==='milch'?`<tr><td colspan="3"><input data-anw="${esc(r.id)}" value="${esc(r.schaum_anweisung||'')}" aria-label="Schaum-Anweisung ${esc(r.name)}" placeholder="Schaum-Anweisung"></td></tr>`:''}`).join('')}</table>
+  <h2>Rezepte</h2><p class="mut">1 : x = kalte Milch bzw. Wasser pro Teil Espresso (bezogen auf den Yield des Stils mit der grössten Ratio). Min. = Mindestfüllung der Tasse.</p><table class="rtab"><colgroup><col><col style="width:68px"><col style="width:52px"><col style="width:56px"><col style="width:56px"></colgroup><tr><th>Getränk</th><th>Sieb</th><th>1 : x</th><th>Schaum</th><th>Min.</th></tr>${rezepte().map(r=>`<tr><td>${esc(r.name)}<br><small class="mut">ca. ${Math.round(rezVolumen(r))} ml</small></td><td><select data-sieb="${esc(r.id)}" aria-label="Sieb ${esc(r.name)}"><option value="single" ${r.sieb==='single'?'selected':''}>1er</option><option value="doppel" ${r.sieb==='doppel'?'selected':''}>2er</option></select></td><td>${r.typ!=='pur'?`<input data-verh="${esc(r.id)}" inputmode="decimal" value="${esc(r.verhaeltnis)}">`:'<span class="mut">-</span>'}</td><td>${r.typ==='milch'?`<input data-sf="${esc(r.id)}" inputmode="decimal" value="${esc(r.schaumfaktor)}">`:'<span class="mut">-</span>'}</td><td><input data-minf="${esc(r.id)}" inputmode="decimal" value="${esc(r.min_fuellung)}"></td></tr>${r.typ==='milch'?`<tr><td colspan="5"><input data-anw="${esc(r.id)}" value="${esc(r.schaum_anweisung||'')}" aria-label="Schaum-Anweisung ${esc(r.name)}" placeholder="Schaum-Anweisung"></td></tr>`:''}`).join('')}</table>
   <p class="err" id="err"></p><div class="bar"><button class="btn pri" id="saveSet">Einstellungen speichern</button></div>
   <h2>Letzte Bezüge</h2>${log.length?`<table><tr><th>Wann</th><th>Was</th><th>Mahlgrad</th></tr>${log.map(z=>{const p=DB.get('packung',z.packung_id),b=p&&DB.get('bohne',p.bohne_id),r=DB.get('rezept',z.rezept_id),s=DB.get('stil',z.stil_id);const d=new Date(z.zeitpunkt);
     return `<tr><td>${d.getDate()}.${d.getMonth()+1}. ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}</td><td>${esc(r?.name)} ${esc(s?.name?.slice(0,4))}. · ${esc(b?.name)}</td><td class="n">${esc(fg(z.mahlgrad_verwendet))}</td></tr>`}).join('')}</table>`:'<p class="mut">Noch keine Bezüge.</p>'}
@@ -522,7 +586,8 @@ $('#app').addEventListener('click',async e=>{
     const p={};let bad=false;document.querySelectorAll('[data-set]').forEach(i=>{const v=num(i.value);if(v==null||v<=0)bad=true;p[i.dataset.set]=v;});
     if(p.fuellgrad>1)bad=true;if(bad){$('#err').textContent='Bitte nur positive Zahlen, Füllgrad höchstens 1.';return;}
     for(const i of document.querySelectorAll('[data-stilr]')){const v=num(i.value);if(v>0&&v!==DB.get('stil',i.dataset.stilr).yield_ratio)await DB.update('stil',i.dataset.stilr,{yield_ratio:v});}
-    for(const r of rezepte()){const pt={};const si=document.querySelector(`[data-sieb="${r.id}"]`),sf=document.querySelector(`[data-sf="${r.id}"]`),an=document.querySelector(`[data-anw="${r.id}"]`);
+    for(const r of rezepte()){const pt={};const si=document.querySelector(`[data-sieb="${r.id}"]`),sf=document.querySelector(`[data-sf="${r.id}"]`),an=document.querySelector(`[data-anw="${r.id}"]`),ve=document.querySelector(`[data-verh="${r.id}"]`),mf=document.querySelector(`[data-minf="${r.id}"]`);
+      if(ve){const v=num(ve.value);if(v>0&&v!==r.verhaeltnis)pt.verhaeltnis=v;}if(mf){const v=num(mf.value);if(v>=0&&v<=1&&v!==r.min_fuellung)pt.min_fuellung=v;}
       if(si&&si.value!==r.sieb)pt.sieb=si.value;if(sf){const v=num(sf.value);if(v>=1&&v!==r.schaumfaktor)pt.schaumfaktor=v;}if(an&&an.value.trim()!==(r.schaum_anweisung||''))pt.schaum_anweisung=an.value.trim();
       if(Object.keys(pt).length)await DB.update('rezept',r.id,pt);}
     await DB.setSettings(p);toast('Einstellungen gespeichert');
@@ -530,7 +595,7 @@ $('#app').addEventListener('click',async e=>{
   else if(t.id==='exp'){const txt=JSON.stringify(S);try{await navigator.clipboard.writeText(txt);toast(`Kopiert (${Math.round(txt.length/1024)} KB)`);}catch(x){$('#impBox').innerHTML=`<label>Kopiere diesen Text von Hand</label><textarea rows="5" readonly>${esc(txt)}</textarea>`;}return;}
   else if(t.id==='logout'){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Sicher? Danach NFC-Tag neu scannen';return;}try{localStorage.removeItem(TOKEN_KEY);localStorage.removeItem(FOTO_KEY)}catch(x){}location.reload();return;}
   else if(t.id==='imp'){$('#impBox').innerHTML=`<label for="impTxt">Gesicherte Daten einfügen</label><textarea id="impTxt" rows="5"></textarea><div class="bar"><button class="btn pri" id="impOk">Übernehmen (ersetzt alles)</button></div>`;return;}
-  else if(t.id==='impOk'){try{const o=JSON.parse($('#impTxt').value);if(!o.einstellungen||!Array.isArray(o.bohne))throw 0;S=o;if(!S.ui)S.ui={};await DB.save();toast('Daten übernommen');}catch(x){toast('Text ist keine gültige Sicherung');return;}}
+  else if(t.id==='impOk'){try{const o=JSON.parse($('#impTxt').value);if(!o.einstellungen||!Array.isArray(o.bohne))throw 0;S=o;if(!S.ui)S.ui={};if(!S.v||S.v<3)migriereV3();normRezepte();await DB.save();toast('Daten übernommen');}catch(x){toast('Text ist keine gültige Sicherung');return;}}
   else if(t.id==='reset'||t.id==='empty'){if(!t.dataset.armed){t.dataset.armed=1;t.textContent='Sicher? Alles wird ersetzt';return;}
     S=seed();if(t.id==='empty'){S.bohne=[];S.packung=[];S.tasse=[];S.rezept_tasse=[];S.ui.beispiel=false;}await DB.save();U.bohne=U.tasse=null;toast(t.id==='empty'?'Leer gestartet':'Beispieldaten geladen');}
   else return;
